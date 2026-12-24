@@ -296,6 +296,7 @@ function findById(id){let r=null;S.lists.forEach(l=>walkAll(l,n=>{if(n.id===id)r
 function effDone(n){return (n.children||[]).length?n.children.every(effDone):!!n.done;}
 function countKids(n){let t=0,d=0;(function walk(x){(x.children||[]).forEach(c=>{t++;if(effDone(c))d++;walk(c);});})(n);return{t,d};}
 function sortView(nodes){return [...nodes].sort((a,b)=>(effDone(a)?1:0)-(effDone(b)?1:0));}
+function collapseAll(){S.lists.forEach(l=>walkAll(l,n=>{n.open=false;}));save();}
 function pruneLinks(){S.lists.forEach(l=>{if(l.kind!=='check')return;
   walkAll(l,n=>{if(n.linked&&!findById(n.linked))n.linked=null;});});}
 
@@ -544,6 +545,7 @@ function renderAppMenu(){
   if(!m){m=document.createElement('div');m.className='appmenu';m.id='appmenu';document.body.appendChild(m);}
   const l=activeList();
   m.innerHTML=`
+    <button data-action="collapse-all">↕ Свернуть все ветки</button>
     <button data-action="export">⤓ Сохранить копию в файл</button>
     <button data-action="import">⤒ Загрузить копию из файла</button>
     ${l?`<button data-action="clear-done">✕ Убрать выполненные в «${esc(l.title)}»</button>
@@ -605,6 +607,7 @@ document.addEventListener('click',e=>{
     else if(a==='theme'){const dark=document.documentElement.dataset.theme==='dark';S.theme=dark?'light':'dark';save();applyTheme();}
     else if(a==='app-menu'){ui.appMenu=!ui.appMenu;renderAppMenu();}
     else if(a==='export')exportData();
+    else if(a==='collapse-all'){ui.appMenu=false;renderAppMenu();collapseAll();render();toast('Все ветки свёрнуты');}
     else if(a==='import')$('#filein').click();
     else if(a==='clear-done'){ui.appMenu=false;renderAppMenu();clearDone(l.id);}
     else if(a==='remove-list'){ui.appMenu=false;renderAppMenu();
@@ -854,6 +857,7 @@ sbInit().then(()=>{renderAuthBtn();if(sb.user)pullAndMerge();}).catch(()=>{});
   const saved=load();S=saved||seed();
   if(!S.v)S.v=2;
   if(!S.ui)S.ui={};if(!S.ui.list&&S.lists[0])S.ui.list=S.lists[0].id;
+  if(!S.ui.collapsedOnce){collapseAll();S.ui.collapsedOnce=true;}   // при первом запуске v2.1 — всё свёрнуто
   pruneLinks();
   const p=new URLSearchParams(location.search);
   if(p.get('add')){
