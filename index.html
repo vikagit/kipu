@@ -33,7 +33,13 @@ input{font:inherit;color:inherit}
 .brand h1{font:26px/1 Georgia,"Times New Roman",serif;margin:0;letter-spacing:.02em}
 .today{color:var(--muted);font-size:13px;margin-top:4px;text-transform:capitalize}
 .lists{flex:1;overflow-y:auto;padding:4px 10px}
-.sec{padding:14px 12px 5px;font-size:11.5px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase}
+.sec{padding:14px 12px 5px;font-size:11.5px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;
+  display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:none;
+  font-family:inherit;cursor:pointer}
+.sec:hover{color:var(--ink)}
+.sec .chev{width:11px;height:11px;transition:transform .15s;flex:none;display:inline-flex}
+.sec.closed .chev{transform:rotate(-90deg)}
+.sec-count{margin-left:auto;font-size:11px;background:var(--soft);border-radius:8px;padding:1px 7px;color:var(--muted)}
 .li-row{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;
   padding:10px 12px;border-radius:10px;min-height:48px;justify-content:center}
 .li-row:hover{background:var(--soft)}
@@ -193,7 +199,7 @@ input{font:inherit;color:inherit}
 <div class="app">
   <aside class="side">
     <div class="brand">
-      <h1>План</h1>
+      <h1>Кипу</h1>
       <div class="today" id="today"></div>
     </div>
     <nav class="lists" id="lists"></nav>
@@ -406,6 +412,7 @@ function renderSide(){
   const box=$('#lists');
   const tasks=S.lists.filter(l=>l.kind==='tasks');
   const checks=S.lists.filter(l=>l.kind!=='tasks');
+  S.ui.sec=S.ui.sec||{};
   const row=l=>{
     let t=0,d=0;walkAll(l,n=>{t++;if(effDone(n))d++;});
     const pct=t?Math.round(d/t*100):0;
@@ -414,9 +421,15 @@ function renderSide(){
       <span class="li-bar"><i style="width:${pct}%"></i></span>
     </button>`;
   };
+  const sec=(key,title,arr)=>{
+    const closed=S.ui.sec[key];
+    return `<button class="sec${closed?' closed':''}" data-action="toggle-sec" data-id="${key}" aria-expanded="${!closed}">
+      <span class="chev">${ICON.chev}</span><span>${title}</span>${closed?`<span class="sec-count">${arr.length}</span>`:''}
+    </button>`+(closed?'':arr.map(row).join(''));
+  };
   box.innerHTML=
-    (tasks.length?`<div class="sec">Задачи</div>`+tasks.map(row).join(''):'')+
-    `<div class="sec">Списки</div>`+checks.map(row).join('');
+    (tasks.length?sec('tasks','Задачи',tasks):'')+
+    sec('check','Списки',checks);
 }
 
 function renderTabs(){
@@ -618,6 +631,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-action]');
   if(t){const a=t.dataset.action,id=t.dataset.id;const l=activeList();
     if(a==='select-list'){S.ui.list=id;ui.insert=ui.edit=ui.menu=ui.picker=null;save();render();}
+    else if(a==='toggle-sec'){S.ui.sec=S.ui.sec||{};S.ui.sec[id]=!S.ui.sec[id];save();renderSide();}
     else if(a==='add-list'){const name=prompt('Название нового списка');if(name!==null&&name.trim()){addList(name,'check');render();}}
     else if(a==='add-tasks'){const name=prompt('Название раздела задач');if(name!==null&&name.trim()){addList(name,'tasks');render();}}
     else if(a==='rename-list'){ui.renameList=true;render();}
