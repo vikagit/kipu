@@ -56,6 +56,10 @@ input{font:inherit;color:inherit}
 .head-count{color:var(--muted);font-size:14px;white-space:nowrap}
 .iconbtn{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;flex:none}
 .iconbtn:hover{background:var(--soft)}
+#cloudBtn{color:var(--muted);font-size:20px}
+#cloudBtn.on{color:var(--accent)}
+#cloudBtn.on::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#3fae5a;margin-left:4px}
+.cloudbtn-legacy{display:none}
 .iconbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round}
 .tabs{display:none;gap:8px;padding:10px 14px;overflow-x:auto;border-bottom:1px solid var(--border);
@@ -203,6 +207,7 @@ input{font:inherit;color:inherit}
       <h2 id="listTitle" data-action="rename-list" title="Переименовать"></h2>
       <span class="head-count" id="headCount"></span>
       <button class="iconbtn" data-action="theme" id="themeBtn" aria-label="Тема"></button>
+      <button class="iconbtn" id="cloudBtn" aria-label="Облако" title="Войти — синхронизация между телефоном и компом"></button>
       <button class="iconbtn" data-action="app-menu" aria-label="Меню">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/></svg>
       </button>
@@ -282,7 +287,7 @@ function load(){
     if(d&&Array.isArray(d.lists))return migrate(d);}}catch(e){}
   return null;
 }
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){toast('Не удалось сохранить: хранилище недоступно');}}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));queuePush();}catch(e){toast('Не удалось сохранить: хранилище недоступно');}}
 
 function findList(id){return S.lists.find(l=>l.id===id)||null;}
 function activeList(){return findList(S.ui.list)||S.lists[0]||null;}
@@ -688,7 +693,147 @@ $('#filein').addEventListener('change',e=>{
   r.readAsText(f);e.target.value='';
 });
 
-/* ============ ИИ-мост и запуск ============ */
+/* ============ облако Supabase ============ */
+const SB_URL='https://ovfulgeugvijovlwulmf.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92ZnVsZ2V1Z3Zpam92bHd1bG1mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMzAwMDYsImV4cCI6MjExMzcwNjAwNn0.YmTw8D6-RIJOhBcI-q0qt6RQeC19-tNha8WexfcrLBM';
+const sb={client:null,user:null,online:navigator.onLine,pending:false,needsFullPush:false,lastPush:0};
+
+/* -- supabase-js v2 (CDN) — грузим лениво, приложение работает и без сети -- */
+let SB_LIB=null;
+function loadSbLib(){
+  if(SB_LIB)return SB_LIB;
+  SB_LIB=new Promise((res,rej)=>{
+    if(window.supabase)return res(window.supabase);
+    const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+    sc.onload=()=>res(window.supabase);
+    sc.onerror=()=>rej(new Error('Не загрузилась библиотека Supabase (нет сети?)'));
+    document.head.appendChild(sc);
+  });
+  return SB_LIB;
+}
+
+async function sbInit(){
+  if(sb.client)return sb.client;
+  const lib=await loadSbLib();
+  sb.client=lib.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,storageKey:'kipu-auth'}});
+  sb.client.auth.onAuthStateChange((ev,session)=>{
+    sb.user=session?session.user:null;
+    renderAuthBtn();
+    if(ev==='SIGNED_IN')pullAndMerge();
+  });
+  const {data}=await sb.client.auth.getSession();
+  sb.user=data&&data.session?data.session.user:null;
+  return sb.client;
+}
+
+/* -- превращение дерева в строки БД -- */
+function flatRows(list){
+  const rows=[];
+  (function walk(nodes,par){nodes.forEach(n=>{
+    rows.push({id:n.id,list_id:list.id,parent_id:par||null,owner_id:sb.user?sb.user.id:null,
+      text:n.text,note:n.note||null,due:n.due||null,done:effDone(n),
+      linked:n.linked||null,position:0});
+    walk(n.children||[],n.id);
+  });})(list.items||[]);
+  return rows;
+}
+/* -- сборка дерева из строк БД -- */
+function rowsToItems(rows){
+  const byParent={};
+  rows.filter(r=>!r.deleted).forEach(r=>{
+    (byParent[r.parent_id]=byParent[r.parent_id]||[]).push(r);
+  });
+  (function build(par){(byParent[par]||[]).forEach(r=>{
+    r._children=build(r.id);
+  });return byParent[par]||[];})(null);
+  return rows.filter(r=>!r.parent_id&&!r.deleted).map(r=>({
+    id:r.id,text:r.text,note:r.note,due:r.due,done:r.done,open:false,
+    linked:r.linked,children:r._children
+  }));
+}
+
+/* -- полный выгруз локального S в облако -- */
+async function pushAll(){
+  const c=sb.client;
+  await c.from('lists').upsert(S.lists.map(l=>({id:l.id,owner_id:sb.user.id,title:l.title,kind:l.kind,position:0})));
+  const rows=[];S.lists.forEach(l=>flatRows(l).forEach(r=>rows.push(r)));
+  await c.from('items').upsert(rows);
+  sb.needsFullPush=false;
+  return rows.length;
+}
+
+/* -- запрос на отправку (батч, чтобы не спамить при каждом чеке) -- */
+function queuePush(){
+  if(!sb.client||!sb.user)return;
+  sb.lastPush=Date.now();
+  if(sb.pending)return;
+  sb.pending=true;
+  setTimeout(async()=>{
+    sb.pending=false;
+    try{
+      if(sb.needsFullPush){await pushAll();toast('Синхронизировано с облаком');}
+      else{await pushAll();}   // v1: полный push — просто и надёжно
+    }catch(e){/* молча: офлайн-режим, докатим позже */}
+    renderAuthBtn();
+  },800);
+}
+
+/* -- подтянуть из облака и слить с локальным -- */
+async function pullAndMerge(){
+  if(!sb.client||!sb.user)return;
+  try{
+    const [{data:lists},{data:items}]=await Promise.all([
+      sb.client.from('lists').select('*'),
+      sb.client.from('items').select('*')
+    ]);
+    if(!lists||!items)return;
+    if(!lists.length){sb.needsFullPush=true;queuePush();return;} // облако пустое — заливаем локальное
+    const remote={v:2,theme:S.theme,ui:S.ui,lists:lists.map(l=>({
+      id:l.id,title:l.title,kind:l.kind,items:rowsToItems(items.filter(r=>r.list_id===l.id))
+    }))};
+    const local=JSON.stringify({lists:S.lists});
+    const cloud=JSON.stringify({lists:remote.lists});
+    if(local!==cloud){   // есть расхождения — облако главнее, локальное хранится в бэкапе
+      const bakKey=LS_KEY+'-pre-cloud';
+      try{localStorage.setItem(bakKey,localStorage.getItem(LS_KEY));}catch(e){}
+      S=migrate(remote);pruneLinks();save();render();
+      toast('Данные подтянуты из облака');
+    }
+  }catch(e){/* офлайн — ничего */}
+}
+
+/* -- UI: кнопка облака в меню -- */
+function renderAuthBtn(){
+  const b=$('#cloudBtn');if(!b)return;
+  const ok=sb.client&&sb.user;
+  b.textContent=ok?'☁':(sb.client?'☁':'☁');
+  b.title=ok?('Синхронизация включена: '+sb.user.email)
+    :(sb.client?'Войти — синхронизация телефона и компа':'Облако (нажми, чтобы включить синхронизацию)');
+  b.classList.toggle('on',!!(sb.client&&sb.user));
+}
+async function cloudDialog(){
+  if(!sb.client)await sbInit().catch(e=>{toast(e.message);return;});
+  if(sb.user){pullAndMerge();toast('Проверяю облако…');return;}
+  const email=prompt('Email для входа (это твой аккаунт Кипу):');
+  if(!email)return;
+  const pass=prompt('Пароль (не показываю, только вход; минимум 6 символов):');
+  if(!pass)return;
+  const {error}=await sb.client.auth.signUp({email:email.trim(),password:pass});
+  if(error){ if(error.message&&error.message.toLowerCase().includes('already')) {
+      const {error:e2}=await sb.client.auth.signInWithPassword({email:email.trim(),password:pass});
+      if(e2){toast('Не вышло: '+e2.message);return;}
+      pullAndMerge();toast('Вошли, данные подтягиваю');
+    } else toast('Не вышло: '+error.message);
+    return;}
+  toast('Аккаунт создан. Подтверди письмо на почте — и всё синхронизируется');
+}
+// клик по кнопке облака
+document.addEventListener('click',e=>{
+  if(e.target.closest('#cloudBtn'))cloudDialog();
+},true);
+
+
 function apiAdd(text,listTitle){
   let l=null;
   if(listTitle){const q=listTitle.trim().toLowerCase();
@@ -703,6 +848,8 @@ window.PLAN={
   data:()=>JSON.parse(JSON.stringify(S)),
   api:'2'
 };
+/* при старте: если есть сохранённая сессия — подключаемся к облаку */
+sbInit().then(()=>{renderAuthBtn();if(sb.user)pullAndMerge();}).catch(()=>{});
 (function init(){
   const saved=load();S=saved||seed();
   if(!S.v)S.v=2;
