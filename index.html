@@ -265,27 +265,11 @@ const ICON={
 
 /* ============ данные ============ */
 function seed(){return {v:2,theme:null,ui:{list:null},lists:[
-  {id:uid(),title:'Уборка',kind:'tasks',items:[
-    {id:uid(),text:'Ревизия одежды и обуви',due:'2026-11-30',open:false,done:false,
-     note:'Подростки разбирают сами; я проверяю и утверждаю списки покупок.',
-     children:[
-       {id:uid(),text:'Кладовка',done:false,children:[]},
-       {id:uid(),text:'Гладильная',done:false,children:[]},
-       {id:uid(),text:'Под кроватями',done:false,children:[]},
-       {id:uid(),text:'Шкафы',done:false,children:[]}
-     ]},
-    {id:uid(),text:'Стадия 1 — верхний слой по комнатам',due:'2026-12-01',open:false,done:false,
-     note:'Комнаты добавлю подзадачами сама.',children:[]},
-    {id:uid(),text:'Стадия 2 — каждый уголок',due:'2026-12-31',open:false,done:false,
-     note:'Декабрь, до Нового года.',children:[]}
+  {id:uid(),title:'Задачи',kind:'tasks',items:[
+    {id:uid(),text:'Первая задача — кликни и отметь',open:false,done:false,children:[]}
   ]},
   {id:uid(),title:'Кино',kind:'check',items:[]},
-  {id:uid(),title:'Сериалы',kind:'check',items:[]},
-  {id:uid(),title:'Книги',kind:'check',items:[]},
   {id:uid(),title:'Покупки',kind:'check',items:[]},
-  {id:uid(),title:'Желания',kind:'check',items:[]},
-  {id:uid(),title:'Куда сходить',kind:'check',items:[]},
-  {id:uid(),title:'В поездку',kind:'check',items:[]},
   {id:uid(),title:'Что радует',kind:'check',items:[]}
 ]};}
 
