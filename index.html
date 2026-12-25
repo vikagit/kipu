@@ -40,8 +40,10 @@ input{font:inherit;color:inherit}
 .sec .chev{width:11px;height:11px;transition:transform .15s;flex:none;display:inline-flex}
 .sec.closed .chev{transform:rotate(-90deg)}
 .sec-count{margin-left:auto;font-size:11px;background:var(--soft);border-radius:8px;padding:1px 7px;color:var(--muted)}
-.li-row{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;
-  padding:10px 12px;border-radius:10px;min-height:48px;justify-content:center}
+.li-row{display:flex;flex-direction:row;align-items:center;gap:2px;width:100%;text-align:left;
+  padding:10px 12px;border-radius:10px;min-height:48px}
+.li-row .grip{width:28px;height:28px;min-width:28px;margin-left:-8px}
+.li-rowline{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;justify-content:center}
 .li-row:hover{background:var(--soft)}
 .li-row.on{background:var(--ink);color:var(--bg)}
 .li-row.on .li-bar{background:rgba(128,128,128,.35)}
@@ -118,6 +120,17 @@ input{font:inherit;color:inherit}
 .chev.open{transform:rotate(90deg)}
 .card.done{opacity:.72}
 .row.done{opacity:.66}
+
+/* ---------- перетаскивание ---------- */
+.grip{width:36px;height:36px;min-width:36px;display:grid;place-items:center;flex:none;
+  color:var(--muted);opacity:0;transition:opacity .12s;cursor:grab;touch-action:none}
+.grip svg{width:14px;height:14px;pointer-events:none}
+.node:hover .grip,.li-row:hover .grip,.grip:focus-visible{opacity:.55}
+.grip:active{cursor:grabbing}
+.card.ghost,.node.ghost{opacity:.35}
+.dropzone{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:12px}
+.dropzone-l{background:var(--accent-soft)!important}
+@media (max-width:880px){.grip{opacity:.55}}
 
 /* ---------- инпуты добавления/правки ---------- */
 .editwrap{padding:2px 0 10px}
@@ -259,6 +272,7 @@ const ICON={
   chev:'<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   dots:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>',
   sun:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/></svg>',
   moon:'<svg viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5z"/></svg>'
 };
@@ -306,7 +320,7 @@ function walkAll(list,fn){(function walk(nodes){nodes.forEach(n=>{fn(n);walk(n.c
 function findById(id){let r=null;S.lists.forEach(l=>walkAll(l,n=>{if(n.id===id)r=n;}));return r;}
 function effDone(n){return (n.children||[]).length?n.children.every(effDone):!!n.done;}
 function countKids(n){let t=0,d=0;(function walk(x){(x.children||[]).forEach(c=>{t++;if(effDone(c))d++;walk(c);});})(n);return{t,d};}
-function sortView(nodes){return [...nodes].sort((a,b)=>(effDone(a)?1:0)-(effDone(b)?1:0));}
+function sortView(nodes){return nodes;}   // порядок задаёт пользователь перетаскиванием; выполненные НЕ сваливаются вниз
 function collapseAll(){S.lists.forEach(l=>walkAll(l,n=>{n.open=false;}));save();}
 function pruneLinks(){S.lists.forEach(l=>{if(l.kind!=='check')return;
   walkAll(l,n=>{if(n.linked&&!findById(n.linked))n.linked=null;});});}
@@ -388,6 +402,143 @@ function goTask(taskId){
     if(el)el.scrollIntoView({block:'center'});},50);
 }
 
+/* ============ перетаскивание ============ */
+/* Ручка grip: перетаскивание пунктов (внутри списка и между списками) и
+   самих списков в сайдбаре. На касании — долгий тап (350 мс). */
+function containerOf(id){  // массив, в котором лежит узел, и его родитель
+  let res=null;
+  for(const l of S.lists){
+    if(l.items.some(n=>n.id===id))return {arr:l.items,parent:null,list:l};
+    (function walk(nodes,par){for(const n of nodes){
+      if((n.children||[]).some(c=>c.id===id)){res={arr:n.children,parent:n,list:l};return;}
+      walk(n.children||[],n);};})(l.items,null);
+    if(res)break;
+  }
+  return res;
+}
+function isDescendant(maybeParent,nodeId){
+  let f=false;
+  (function walk(n){if(n.id===nodeId)f=true;(n.children||[]).forEach(walk);})(maybeParent);
+  return f;
+}
+function reorderMove(listId,dragId,targetId,before,inside){
+  const l=findList(listId);if(!l)return false;
+  const src=containerOf(dragId);if(!src)return false;
+  const node=src.arr.find(n=>n.id===dragId);
+  let target=null,parents=[];
+  (function walk(nodes,par){nodes.forEach(n=>{
+    if(n.id===targetId){target=n;parents=par.slice();}
+    walk(n.children||[],par.concat(n));});})(l.items,[]);
+  if(!target&&targetId!==null)return false;
+  if(target&&isDescendant(node,targetId))return false;  // в собственного потомка нельзя
+  // вырезаем (индексы могли сдвинуться — ищем заново после вырезания)
+  const src2=containerOf(dragId);if(!src2)return false;
+  const i=src2.arr.findIndex(n=>n.id===dragId);if(i<0)return false;
+  const [moved]=src2.arr.splice(i,1);
+  if(inside){target.children=target.children||[];target.children.push(moved);target.open=true;}
+  else if(targetId===null){l.items.push(moved);}
+  else{
+    const dst=containerOf(targetId);if(!dst){src2.arr.splice(i,0,moved);return false;}
+    let j=dst.arr.findIndex(n=>n.id===targetId);
+    if(!before)j++;
+    if(dst.arr===src2.arr&&j>i)j--;
+    dst.arr.splice(j,0,moved);
+  }
+  pruneLinks();save();render();
+  return true;
+}
+function moveList(dragId,targetId,before){
+  const i=S.lists.findIndex(l=>l.id===dragId);if(i<0)return false;
+  if(targetId===null){const [m]=S.lists.splice(i,1);S.lists.push(m);save();render();return true;}
+  const t=S.lists.findIndex(l=>l.id===targetId);if(t<0||t===i)return false;
+  const [m]=S.lists.splice(i,1);
+  let j=S.lists.findIndex(l=>l.id===targetId);
+  if(!before)j++;
+  if(j>i)j--;
+  S.lists.splice(j,0,m);
+  save();render();return true;
+}
+
+/* визуальный слой: во время перетаскивания показываем, куда встанет узел */
+const drag={active:null};
+function dragTargetRow(el){  // .card (корень) | .node (дочерняя строка) | .li-row (список)
+  return el&&el.closest?el.closest('.card,.node,.li-row'):null;
+}
+function clearDropzones(){
+  document.querySelectorAll('.dropzone,.dropzone-l').forEach(el=>el.classList.remove('dropzone','dropzone-l'));
+}
+function showDropzone(targetEl,inside){
+  clearDropzones();
+  if(!targetEl)return;
+  if(inside)targetEl.classList.add('dropzone-l');
+  else targetEl.classList.add('dropzone');
+}
+document.addEventListener('pointerdown',e=>{
+  const g=e.target.closest('.grip');
+  if(!g)return;
+  const row=g.closest('.card,.node,.li-row');
+  if(!row)return;
+  const id=row.dataset.id;
+  const type=row.classList.contains('li-row')?'list':'item';
+  drag.active={type,id,startX:e.clientX,startY:e.clientY,moved:false,longPress:null};
+  if(e.pointerType==='touch'){
+    drag.active.longPress=setTimeout(()=>{drag.active.moved=true;onDragMove(e);},350);
+  }
+  e.preventDefault();  // не выделять текст и не скроллить при захвате
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag.active)return;
+  if(!drag.active.moved){
+    if(Math.abs(e.clientX-drag.active.startX)>6||Math.abs(e.clientY-drag.active.startY)>6){
+      clearTimeout(drag.active.longPress);drag.active.longPress=null;
+      if(e.pointerType!=='touch')return;  // мышью — только за ручку, жест не нужен
+      drag.active.moved=true;             // касанием после сдвига тоже начинаем тащить
+    } else return;
+  }
+  onDragMove(e);
+});
+function onDragMove(e){
+  const a=drag.active;
+  const src=document.querySelector((a.type==='list'?'.li-row':'[data-id="'+a.id+'"]'));
+  if(src)src.classList.add('ghost');
+  const under=document.elementFromPoint(e.clientX,e.clientY);
+  const trow=under&&dragTargetRow(under);
+  a.hover=trow?(trow.dataset.id||null):null;
+  a.zone=trow;
+  const isSelf=a.hover===a.id;
+  const overUpper=trow&&e.clientY<trow.getBoundingClientRect().top+trow.getBoundingClientRect().height*0.35;
+  const overLower=trow&&!overUpper&&e.clientY>trow.getBoundingClientRect().top+trow.getBoundingClientRect().height*0.65;
+  a.inside=trow&&!overUpper&&!overLower&&!isSelf;
+  showDropzone(isSelf?null:trow,a.inside);
+}
+document.addEventListener('pointerup',e=>{
+  if(!drag.active)return;
+  const a=drag.active;drag.active=null;
+  clearTimeout(a.longPress);
+  document.querySelectorAll('.ghost').forEach(el=>el.classList.remove('ghost'));
+  clearDropzones();
+  if(!a.moved||!a.hover||a.hover===a.id){return;}
+  const trow=a.zone;
+  if(!trow){return;}
+  const rect=trow.getBoundingClientRect();
+  const rel=(e.clientY-rect.top)/rect.height;
+  const before=rel<0.5;
+  if(a.type==='list'){
+    moveList(a.id,a.hover,before);
+  } else {
+    const zoneEl=trow.classList.contains('li-row')?null:trow;
+    const targetListId=zoneEl?activeList().id:(findList(a.hover)?a.hover:null);
+    if(!targetListId)return;
+    reorderMove(targetListId,a.id,a.hover,before,a.inside);
+  }
+});
+document.addEventListener('pointercancel',()=>{
+  if(!drag.active)return;
+  clearTimeout(drag.active.longPress);drag.active=null;
+  document.querySelectorAll('.ghost').forEach(el=>el.classList.remove('ghost'));
+  clearDropzones();
+});
+
 /* ============ рендер ============ */
 function render(){
   applyTheme();
@@ -405,8 +556,9 @@ function renderSide(){
     let t=0,d=0;walkAll(l,n=>{t++;if(effDone(n))d++;});
     const pct=t?Math.round(d/t*100):0;
     return `<button class="li-row${l.id===S.ui.list?' on':''}" data-action="select-list" data-id="${l.id}">
-      <span class="li-title">${esc(l.title)}</span>
-      <span class="li-bar"><i style="width:${pct}%"></i></span>
+      <span class="grip" data-grip="1" aria-hidden="true">${ICON.grip}</span>
+      <span class="li-rowline"><span class="li-title">${esc(l.title)}</span>
+      <span class="li-bar"><i style="width:${pct}%"></i></span></span>
     </button>`;
   };
   const sec=(key,title,arr)=>{
@@ -448,6 +600,7 @@ function nodeRow(n,level,list){
     :`<span class="nodetext" data-action="edit" data-id="${n.id}"><span class="t">${esc(n.text)}</span>${n.note?`<span class="note">${esc(n.note)}</span>`:''}${lnk}</span>`;
   const canAddUnder=isTasks||level===0;
   return `<div class="node row${done?' done':''}" data-id="${n.id}">
+    <span class="grip" data-grip="1" aria-hidden="true">${ICON.grip}</span>
     <button class="chkhit" data-action="toggle" data-id="${n.id}" aria-label="Отметить"><span class="chk${done?' on':''}">${ICON.check}</span></button>
     ${text}
     <span class="meta">${isTasks?dueHtml(n):''}${kids.t?`<span class="badge">${kids.d}/${kids.t}</span>`:''}</span>
@@ -509,6 +662,7 @@ function cardHtml(n,list){
     :`<span class="nodetext" data-action="edit" data-id="${n.id}"><span class="t">${esc(n.text)}</span>${n.note?`<span class="note">${esc(n.note)}</span>`:''}${lnk}</span>`;
   return `<div class="card${done?' done':''}${ui.flash===n.id?' flash':''}" data-id="${n.id}">
     <div class="node">
+      <span class="grip" data-grip="1" aria-hidden="true">${ICON.grip}</span>
       <button class="chkhit" data-action="toggle" data-id="${n.id}" aria-label="Отметить"><span class="chk${done?' on':''}">${ICON.check}</span></button>
       ${text}
       <span class="meta">${isTasks?dueHtml(n):''}${kids.t?`<span class="badge">${kids.d}/${kids.t}</span>`:''}</span>
@@ -752,10 +906,10 @@ async function sbInit(){
 /* -- превращение дерева в строки БД -- */
 function flatRows(list){
   const rows=[];
-  (function walk(nodes,par){nodes.forEach(n=>{
+  (function walk(nodes,par){nodes.forEach((n,i)=>{
     rows.push({id:n.id,list_id:list.id,parent_id:par||null,owner_id:sb.user?sb.user.id:null,
       text:n.text,note:n.note||null,due:n.due||null,done:effDone(n),
-      linked:n.linked||null,position:0});
+      linked:n.linked||null,position:i});
     walk(n.children||[],n.id);
   });})(list.items||[]);
   return rows;
@@ -763,7 +917,7 @@ function flatRows(list){
 /* -- сборка дерева из строк БД -- */
 function rowsToItems(rows){
   const byParent={};
-  rows.filter(r=>!r.deleted).forEach(r=>{
+  rows.filter(r=>!r.deleted).sort((a,b)=>(a.position||0)-(b.position||0)).forEach(r=>{
     (byParent[r.parent_id]=byParent[r.parent_id]||[]).push(r);
   });
   (function build(par){(byParent[par]||[]).forEach(r=>{
@@ -779,7 +933,7 @@ function rowsToItems(rows){
 async function pushAll(){
   const c=sb.client;
   const {error:e1}=await c.from('lists').upsert(
-    S.lists.map(l=>({id:l.id,owner_id:sb.user.id,title:l.title,kind:l.kind,position:0})));
+    S.lists.map((l,i)=>({id:l.id,owner_id:sb.user.id,title:l.title,kind:l.kind,position:i})));
   if(e1)throw new Error('списки: '+e1.message+' '+(e1.hint||''));
   const rows=[];S.lists.forEach(l=>flatRows(l).forEach(r=>rows.push(r)));
   const {error:e2}=await c.from('items').upsert(rows);
@@ -821,6 +975,7 @@ async function pullAndMerge(){
     const remote={v:2,theme:S.theme,ui:S.ui,lists:lists.map(l=>({
       id:l.id,title:l.title,kind:l.kind,items:rowsToItems(items.filter(r=>r.list_id===l.id))
     }))};
+    remote.lists.sort((a,b)=>(a.position||0)-(b.position||0));
     const local=JSON.stringify({lists:S.lists});
     const cloud=JSON.stringify({lists:remote.lists});
     if(local!==cloud){   // есть расхождения — облако главнее, локальное хранится в бэкапе
