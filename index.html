@@ -441,7 +441,6 @@ function reorderMove(listId,dragId,targetId,before,inside){
     const dst=containerOf(targetId);if(!dst){src2.arr.splice(i,0,moved);return false;}
     let j=dst.arr.findIndex(n=>n.id===targetId);
     if(!before)j++;
-    if(dst.arr===src2.arr&&j>i)j--;
     dst.arr.splice(j,0,moved);
   }
   pruneLinks();save();render();
@@ -451,10 +450,9 @@ function moveList(dragId,targetId,before){
   const i=S.lists.findIndex(l=>l.id===dragId);if(i<0)return false;
   if(targetId===null){const [m]=S.lists.splice(i,1);S.lists.push(m);save();render();return true;}
   const t=S.lists.findIndex(l=>l.id===targetId);if(t<0||t===i)return false;
-  const [m]=S.lists.splice(i,1);
+    const [m]=S.lists.splice(i,1);
   let j=S.lists.findIndex(l=>l.id===targetId);
   if(!before)j++;
-  if(j>i)j--;
   S.lists.splice(j,0,m);
   save();render();return true;
 }
@@ -478,7 +476,7 @@ document.addEventListener('pointerdown',e=>{
   if(!g)return;
   const row=g.closest('.card,.node,.li-row');
   if(!row)return;
-  const id=row.dataset.id;
+  const id=row.dataset.id||(row.closest('.card')?row.closest('.card').dataset.id:null);
   const type=row.classList.contains('li-row')?'list':'item';
   drag.active={type,id,startX:e.clientX,startY:e.clientY,moved:false,longPress:null};
   if(e.pointerType==='touch'){
@@ -491,8 +489,7 @@ document.addEventListener('pointermove',e=>{
   if(!drag.active.moved){
     if(Math.abs(e.clientX-drag.active.startX)>6||Math.abs(e.clientY-drag.active.startY)>6){
       clearTimeout(drag.active.longPress);drag.active.longPress=null;
-      if(e.pointerType!=='touch')return;  // мышью — только за ручку, жест не нужен
-      drag.active.moved=true;             // касанием после сдвига тоже начинаем тащить
+      drag.active.moved=true;             // сдвиг >6px — начинаем тащить (мышь и касание)
     } else return;
   }
   onDragMove(e);
@@ -503,7 +500,8 @@ function onDragMove(e){
   if(src)src.classList.add('ghost');
   const under=document.elementFromPoint(e.clientX,e.clientY);
   const trow=under&&dragTargetRow(under);
-  a.hover=trow?(trow.dataset.id||null):null;
+  const hid=trow?(trow.dataset.id||(trow.closest('.card')?trow.closest('.card').dataset.id:null)):null;
+  a.hover=trow?hid:null;
   a.zone=trow;
   const isSelf=a.hover===a.id;
   const overUpper=trow&&e.clientY<trow.getBoundingClientRect().top+trow.getBoundingClientRect().height*0.35;
