@@ -29,7 +29,8 @@ Google, Кипу отвечает за «что и как»: задачи, че�
 - **Supabase** — Postgres + auth + realtime, бесплатный тариф, проверено «Бу
   для СДВГ». Офлайн-first: локально localStorage, при появлении сети — sync.
 - **Хостинг**: GitHub Pages (репо vikagit/kipu), зеркало gitea.latte.dev.
-- **Тестирование**: сценарные JS-тесты в браузере (Chromium headless).
+- **Проверка**: автотестов нет; визуальная проверка вручную — Chromium
+  в инкогнито (чистый localStorage, данные Виктории не мешают).
 
 ## Модули (код в index.html)
 - `данные` — seed, load/save, migrate (v1→v2), uid (crypto.randomUUID).
