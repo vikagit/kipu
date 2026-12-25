@@ -202,6 +202,11 @@ input{font:inherit;color:inherit}
 .evrow.done{opacity:.66}
 .evtime{font-size:13.5px;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:52px}
 .evsrc{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap;flex:none}
+.medrow{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;box-shadow:var(--shadow);padding:8px 14px;margin:0 0 8px;min-height:48px}
+.medrow .hint{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.medrow.done{opacity:.66}
+.medrow.done .t{text-decoration:line-through;text-decoration-color:rgba(139,133,120,.7)}
 .calcard{padding:8px}
 .calsrc{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:8px}
 .calsrc:hover{background:var(--soft)}
@@ -297,7 +302,7 @@ const ICON={
 };
 
 /* ============ данные ============ */
-function seed(){return {v:2,theme:null,ui:{list:null},lists:[
+function seed(){return {v:2,theme:null,ui:{list:null},meds:[],medLogs:[],lists:[
   {id:uid(),title:'Задачи',kind:'tasks',items:[
     {id:uid(),text:'Первая задача — кликни и отметь',open:false,done:false,children:[]}
   ]},
@@ -310,7 +315,7 @@ function seed(){return {v:2,theme:null,ui:{list:null},lists:[
   {id:uid(),title:'Что радует',kind:'check',items:[]}
 ]};}
 
-let S, ui={insert:null,edit:null,menu:null,appMenu:false,renameList:false,flash:null,picker:null};
+let S, ui={insert:null,edit:null,menu:null,appMenu:false,renameList:false,flash:null,picker:null,day:null,medMenu:null};
 
 function migrate(d){
   if(!d.v||d.v<2){
@@ -324,6 +329,8 @@ function migrate(d){
       l.kind=deep?'tasks':'check';
     });
   }
+  d.meds=d.meds||[];          /* этап 2: трекер таблеток */
+  d.medLogs=d.medLogs||[];
   return d;
 }
 function load(){
@@ -616,6 +623,72 @@ function rootAddHtml(listId,ph){
 }
 
 /* ============ «Сегодня» и календари ============ */
+/* ============ таблетки ============ */
+/* Пусто → нейтральный сеанс из трёх (вшивать данные Виктории в файл НЕЛЬЗЯ —
+   файл публичен; это те же «Задачи/Кино…», просто стартовый набор). */
+function seedMeds(){
+  return [
+    {id:uid(),text:'Железо',rule:'alternate',hint:'утро, натощак'},
+    {id:uid(),text:'Витамин D',rule:'daily',hint:'за завтраком, с жирами'},
+    {id:uid(),text:'Коллаген',rule:'daily',hint:'за ужином'}
+  ];
+}
+function medLogOf(medId,date){return (S.medLogs||[]).find(l=>l.med===medId&&l.date===date);}
+/* последний приём ДО сегодня (для «через день»: чёт/нечёт дней от него) */
+function medLastTaken(medId){
+  const t=todayStr();
+  let last=null;
+  (S.medLogs||[]).forEach(l=>{if(l.med===medId&&l.date<t&&(!last||l.date>last))last=l.date;});
+  return last;
+}
+/* нужен ли сегодня: daily — всегда; alternate — вчера не принимала */
+function medDueToday(m){
+  if(m.rule!=='alternate')return true;
+  const yesterday=ymd(new Date(Date.now()-864e5));
+  return !medLogOf(m.id,yesterday);
+}
+function medsHtml(){
+  const meds=S.meds||[];
+  if(!meds.length)return '';
+  const t=todayStr();
+  const due=meds.filter(medDueToday);
+  if(!due.length)return '';
+  let h='<div class="dayline">Таблетки</div>';
+  due.forEach(m=>{
+    const done=!!medLogOf(m.id,t);
+    h+=`<div class="medrow${done?' done':''}">
+      <button class="chkhit" data-action="med-toggle" data-id="${m.id}" aria-label="Отметить">
+        <span class="chk${done?' on':''}">${ICON.check}</span></button>
+      <span class="nodetext"><span class="t">${esc(m.text)}</span>${m.hint?`<span class="hint">${esc(m.hint)}</span>`:''}</span>
+      <span class="acts"><button class="nodebtn" data-action="med-menu" data-id="${m.id}" aria-label="Ещё">${ICON.dots}</button></span>
+    </div>${ui.medMenu===m.id?medMenuHtml(m):''}`;
+  });
+  /* строка «+ добавить препарат» */
+  h+=`<button class="li-add" data-action="med-add" style="margin:2px 0 10px">＋ Добавить препарат</button>`;
+  return h;
+}
+function medToggle(id){
+  const t=todayStr();
+  const ex=medLogOf(id,t);
+  if(ex)S.medLogs=S.medLogs.filter(l=>l!==ex);
+  else S.medLogs.push({med:id,date:t,ts:Date.now()});
+  save();render();
+}
+function medMenuHtml(m){
+  const logs=(S.medLogs||[]).filter(l=>l.med===m.id).sort((a,b)=>a.date<b.date?1:-1).slice(0,14);
+  const hist=logs.map(l=>`<span style="white-space:nowrap">${esc(fmtDue(l.date))}${l.date===todayStr()?' ✓':''}</span>`).join(' · ')||'<span style="color:var(--muted)">приёмов пока нет</span>';
+  return `<div class="pop" data-pop="${m.id}">
+    <div class="pop-row" style="color:var(--muted);font-size:13px;overflow-wrap:anywhere">${hist}</div>
+    <button class="popbtn" data-action="med-edit" data-id="${m.id}">✎ Название и правило</button>
+    <button class="popbtn dangerbtn" data-action="med-remove" data-id="${m.id}">🗑 Удалить препарат</button>
+  </div>`;
+}
+function renderMedsMenu(){
+  if(!ui.medMenu)return;
+  const host=document.querySelector('[data-action="med-menu"][data-id="'+ui.medMenu+'"]');
+  /* меню рисуется в поток после строки — проще перерендером todayHtml */
+}
+
 function fmtTime(hhmm){return hhmm.slice(0,2)+':'+hhmm.slice(2);}
 function todayHtml(){
   const t=todayStr();
@@ -648,13 +721,15 @@ function todayHtml(){
   const tasksToday=[];S.lists.forEach(l=>{if(l.kind!=='tasks')return;
     walkAll(l,n=>{if(n.due===sel&&!effDone(n))tasksToday.push({n,l});});});
   if(tasksToday.length||ui.day){
-    h+='<div class="dayline">Задачи на ${esc(fmtDue(sel))}</div>';
+    h+='<div class="dayline">Задачи на '+esc(fmtDue(sel))+'</div>';
     tasksToday.forEach(({n,l})=>{
       h+=`<div class="evrow" data-id="${n.id}" data-action="go-node"><span class="evtime">задача</span>
         <span class="t" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(n.text)}</span><span class="evsrc">${esc(l.title)}</span></div>`;
     });
     if(!tasksToday.length)h+='<div class="calhint">Задач на этот день нет</div>';
   }
+  /* -- таблетки (только на сегодня; «через день» от последнего приёма) -- */
+  if(!ui.day)h+=medsHtml();
   /* -- события календаря -- */
   const evs=(S.cal.events||[]).filter(e=>e.date===sel).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
   h+='<div class="dayline">Календарь</div>';
@@ -858,6 +933,20 @@ document.addEventListener('click',e=>{
       syncCalSource(s).then(()=>{render();toast('Календарь обновлён');})
         .catch(e=>toast('«'+s.name+'»: '+e.message));}}
     else if(a==='cal-remove'){if(confirm('Отключить календарь и убрать его события?'))removeCalSource(id);}
+    else if(a==='med-toggle'){medToggle(id);}
+    else if(a==='med-menu'){ui.medMenu=ui.medMenu===id?null:id;render();}
+    else if(a==='med-add'){const name=prompt('Название препарата:');if(name===null||!name.trim())return;
+      const rule=confirm('Принимать КАЖДЫЙ ДЕНЬ? (Отмена — через день)')?'daily':'alternate';
+      const hint=prompt('Подсказка (например: утро, натощак) — можно пропустить:')||'';
+      S.meds.push({id:uid(),text:name.trim(),rule,hint:hint.trim()||null});save();render();}
+    else if(a==='med-edit'){ui.medMenu=null;const m=S.meds.find(x=>x.id===id);if(!m)return;
+      const name=prompt('Название:',m.text);if(name===null)return;
+      const rule=confirm('КАЖДЫЙ ДЕНЬ? (Отмена — через день)')?'daily':'alternate';
+      const hint=prompt('Подсказка:',m.hint||'');if(hint===null)return;
+      m.text=name.trim()||m.text;m.rule=rule;m.hint=hint.trim()||null;save();render();}
+    else if(a==='med-remove'){ui.medMenu=null;const m=S.meds.find(x=>x.id===id);if(!m)return;
+      if(confirm('Удалить «'+m.text+'» вместе с историей приёмов?')){
+        S.meds=S.meds.filter(x=>x.id!==id);S.medLogs=S.medLogs.filter(l=>l.med!==id);save();render();}}
     else if(a==='focus-root'){setTimeout(()=>{const ip=$('[data-role="root"]');if(ip)ip.focus();},0);}
     if(a!=='app-menu'&&ui.appMenu&&!e.target.closest('.appmenu')){ui.appMenu=false;renderAppMenu();}
     return;
@@ -871,6 +960,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if(ui.picker){ui.picker=null;render();return;}
     if(ui.insert||ui.edit||ui.menu||ui.renameList){ui.insert=ui.edit=ui.menu=null;ui.renameList=false;render();}
+    if(ui.medMenu){ui.medMenu=null;render();}
     if(ui.day){ui.day=null;render();}
     if(ui.appMenu){ui.appMenu=false;renderAppMenu();}
   }
@@ -1033,6 +1123,12 @@ async function pushAll(){
   const {error:e1}=await c.from('lists').upsert(
     S.lists.map(l=>({id:l.id,owner_id:sb.user.id,title:l.title,kind:l.kind,position:0})));
   if(e1)throw new Error('списки: '+e1.message+' '+(e1.hint||''));
+  const {error:em}=await c.from('meds').upsert(
+    S.meds.map(m=>({id:m.id,owner_id:sb.user.id,text:m.text,rule:m.rule,hint:m.hint,position:0})));
+  if(em)throw new Error('препараты: '+em.message+' '+(em.hint||''));
+  const {error:el}=await c.from('med_logs').upsert(
+    (S.medLogs||[]).map(l=>({id:l.id||uid(),med:l.med,owner_id:sb.user.id,date:l.date})));
+  if(el)throw new Error('приёмы: '+el.message+' '+(el.hint||''));
   const rows=[];S.lists.forEach(l=>flatRows(l).forEach(r=>rows.push(r)));
   const {error:e2}=await c.from('items').upsert(rows);
   if(e2)throw new Error('пункты: '+e2.message+' '+(e2.hint||''));
@@ -1064,11 +1160,22 @@ function queuePush(){
 async function pullAndMerge(){
   if(!sb.client||!sb.user)return;
   try{
-    const [{data:lists},{data:items}]=await Promise.all([
+    const [{data:lists},{data:items},{data:rmeds},{data:rlogs}]=await Promise.all([
       sb.client.from('lists').select('*'),
-      sb.client.from('items').select('*')
+      sb.client.from('items').select('*'),
+      sb.client.from('meds').select('*'),
+      sb.client.from('med_logs').select('*')
     ]);
     if(!lists||!items)return;
+    /* препараты: облако главнее, но локальные отметки сегодняшние не теряем */
+    if(rmeds){
+      const local=S.medLogs||[];
+      S.meds=rmeds.map(m=>({id:m.id,text:m.text,rule:m.rule,hint:m.hint}));
+      S.medLogs=(rlogs||[]).map(l=>({med:l.med,date:l.date,ts:null}));
+      const t=todayStr();
+      local.forEach(l=>{if(l.date>=t&&!S.medLogs.some(x=>x.med===l.med&&x.date===l.date))S.medLogs.push({med:l.med,date:l.date,ts:l.ts});});
+      save();
+    }
     if(!lists.length){sb.needsFullPush=true;queuePush();return;} // облако пустое — заливаем локальное
     const remote={v:2,theme:S.theme,ui:S.ui,lists:lists.map(l=>({
       id:l.id,title:l.title,kind:l.kind,items:rowsToItems(items.filter(r=>r.list_id===l.id))
@@ -1135,6 +1242,7 @@ window.PLAN={
 sbInit().then(()=>{renderAuthBtn();if(sb.user)pullAndMerge();}).catch(()=>{});
 (function init(){
   const saved=load();S=saved||seed();
+  if(!S.meds||!S.meds.length)S.meds=seedMeds();   /* первый запуск — стартовый набор */
   S.cal=calLoad();   /* календарь — рядом с данными, в облако не уходит */
   if(migrateIds())save();   // старые короткие id → uuid (нужно для облака)
   if(!S.v)S.v=2;

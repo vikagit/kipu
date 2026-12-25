@@ -63,6 +63,30 @@ drop trigger if exists items_touch on items;
 create trigger items_touch before update on items
   for each row execute function touch_updated_at();
 
+-- ============ этап 2: трекер таблеток ============
+create table if not exists meds (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  text text not null default '',
+  rule text not null default 'daily' check (rule in ('daily','alternate')),
+  hint text,
+  position int not null default 0,
+  updated_at timestamptz not null default now()
+);
+create table if not exists med_logs (
+  id uuid primary key default gen_random_uuid(),
+  med uuid not null references meds(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  date date not null,
+  created_at timestamptz not null default now(),
+  unique (med, date)
+);
+create index if not exists med_logs_owner_idx on med_logs(owner_id);
+alter table meds     enable row level security;
+alter table med_logs enable row level security;
+create policy "own meds"     on meds     for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "own medlogs"  on med_logs for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
 -- ============ RLS ============
 alter table lists  enable row level security;
 alter table items  enable row level security;
