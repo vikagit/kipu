@@ -25,14 +25,31 @@ body{
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input{font:inherit;color:inherit}
-.app{display:grid;grid-template-columns:300px 1fr;height:100vh;height:100dvh}
+.app{display:grid;grid-template-columns:64px 268px 1fr;height:100vh;height:100dvh}
 
-/* ---------- левая колонка ---------- */
-.side{display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--bg)}
-.brand{padding:22px 20px 14px}
-.brand h1{font:26px/1 Georgia,"Times New Roman",serif;margin:0;letter-spacing:.02em}
-.today{color:var(--muted);font-size:13px;margin-top:4px;text-transform:capitalize}
-.lists{flex:1;overflow-y:auto;padding:4px 10px}
+/* ---------- рельса слева (иконки) ---------- */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;
+  background:var(--rail,#4C4A42);color:#EDEAE2}
+[data-theme="dark"] .rail{--rail:#12110D;color:#D8D4C8}
+.rail-logo{width:38px;height:38px;border-radius:10px;background:var(--accent);color:#fff;
+  display:grid;place-items:center;font:700 20px/1 Georgia,serif;margin-bottom:8px}
+.rail-add{width:42px;height:42px;border-radius:10px;background:var(--accent);color:#fff;
+  display:grid;place-items:center;flex:none}
+.rail-add:hover{filter:brightness(1.08)}
+.rail-add svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.rail-spacer{flex:1}
+.railbtn{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;flex:none;color:#B9B4A6}
+.railbtn:hover{background:rgba(255,255,255,.1);color:#fff}
+.railbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+.rail .cloudBtn{font-size:18px}
+.rail .cloudBtn.on::after{content:'';display:block;width:6px;height:6px;border-radius:50%;
+  background:#3fae5a;margin-top:-2px}
+
+/* ---------- панель списков ---------- */
+.side{display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--bg2,#F0EDE6)}
+[data-theme="dark"] .side{--bg2:#1B1A16}
+.lists{flex:1;overflow-y:auto;padding:8px 8px}
 .sec{padding:14px 12px 5px;font-size:11.5px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;
   display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:none;
   font-family:inherit;cursor:pointer}
@@ -40,17 +57,16 @@ input{font:inherit;color:inherit}
 .sec .chev{width:11px;height:11px;transition:transform .15s;flex:none;display:inline-flex}
 .sec.closed .chev{transform:rotate(-90deg)}
 .sec-count{margin-left:auto;font-size:11px;background:var(--soft);border-radius:8px;padding:1px 7px;color:var(--muted)}
-.li-row{display:flex;flex-direction:row;align-items:center;gap:2px;width:100%;text-align:left;
-  padding:10px 12px;border-radius:10px;min-height:48px}
-.li-row .grip{width:28px;height:28px;min-width:28px;margin-left:-8px}
-.li-rowline{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;justify-content:center}
+.li-row{display:flex;flex-direction:row;align-items:center;gap:4px;width:100%;text-align:left;
+  padding:0 6px;border-radius:8px;min-height:44px}
+.li-row .grip{width:26px;height:26px;min-width:26px;opacity:0}
+.li-rowline{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;justify-content:center;padding:4px 2px}
 .li-row:hover{background:var(--soft)}
 .li-row.on{background:var(--ink);color:var(--bg)}
-.li-row.on .li-bar{background:rgba(128,128,128,.35)}
-.li-title{font-size:15.5px;overflow-wrap:anywhere}
-.li-bar{height:3px;border-radius:2px;background:var(--border);overflow:hidden}
-.li-bar i{display:block;height:100%;background:var(--accent);opacity:.85}
-.li-row.on .li-bar i{opacity:1}
+.li-bar{display:none}
+.li-row.on .li-title{font-weight:600}
+.li-count{margin-left:auto;font-size:12.5px;color:var(--muted);padding-right:8px;flex:none}
+.li-row.on .li-count{color:inherit;opacity:.7}
 .side-foot{padding:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:2px}
 .li-add{width:100%;text-align:left;padding:11px;border-radius:10px;color:var(--muted);font-size:15px}
 .li-add:hover{background:var(--soft);color:var(--ink)}
@@ -58,17 +74,19 @@ input{font:inherit;color:inherit}
 
 /* ---------- основная область ---------- */
 .main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
-.main-head{display:flex;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--border)}
-.main-head h2{font:22px/1.15 Georgia,"Times New Roman",serif;margin:0;flex:1;min-width:0;
-  overflow-wrap:anywhere;text-align:left}
-.head-count{color:var(--muted);font-size:14px;white-space:nowrap}
-.iconbtn{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;flex:none}
+.main-head{display:flex;align-items:center;gap:10px;padding:16px 24px 8px}
+.main-head h2{font:600 24px/1.15 -apple-system,"Segoe UI",Roboto,"PT Sans",sans-serif;margin:0;flex:0 0 auto;
+  max-width:60%;overflow-wrap:anywhere;text-align:left}
+.head-count{color:var(--muted);font-size:13.5px;white-space:nowrap}
+.main-head .today{color:var(--muted);font-size:13.5px;margin-left:auto;text-transform:capitalize;white-space:nowrap}
+.headbtns{display:flex;gap:4px}
+.iconbtn{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;flex:none}
 .iconbtn:hover{background:var(--soft)}
-#cloudBtn{color:var(--muted);font-size:20px}
-#cloudBtn.on{color:var(--accent)}
-#cloudBtn.on::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#3fae5a;margin-left:4px}
+.headbtns .cloudBtn{color:var(--muted);font-size:19px}
+.headbtns .cloudBtn.on{color:var(--accent)}
+.headbtns .cloudBtn.on::after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#3fae5a;margin-left:3px}
 .cloudbtn-legacy{display:none}
-.iconbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;
+.iconbtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round}
 .tabs{display:none;gap:8px;padding:10px 14px;overflow-x:auto;border-bottom:1px solid var(--border);
   scrollbar-width:none;
@@ -78,14 +96,18 @@ input{font:inherit;color:inherit}
 .tab{flex:none;padding:10px 16px;border:1px solid var(--border);border-radius:999px;font-size:14.5px;
   background:var(--surface)}
 .tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.content{flex:1;overflow-y:auto;padding:18px 22px 90px}
+.content{flex:1;overflow-y:auto;padding:10px 24px 90px}
+.addbar{margin:0 0 6px}
+.addbar .addinput{background:var(--soft);border:1.5px solid transparent;border-style:solid}
+.addbar .addinput:focus{background:var(--surface);border-color:var(--accent)}
 
-/* ---------- карточки и строки ---------- */
-.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;
-  box-shadow:var(--shadow);margin:0 0 12px}
-.node{display:flex;align-items:center;gap:6px;padding:8px 12px;min-height:50px}
-.card>.node{padding:12px 16px}
-.children{margin:0 14px 14px 26px;border-left:2px solid var(--border);padding-left:6px}
+/* ---------- строки задач (плоские, как TickTick) ---------- */
+.card{background:none;border:0;box-shadow:none;border-radius:0;margin:0}
+.card .node{border-radius:8px}
+.card>.node{padding:8px 10px}
+.card>.node:hover{background:var(--soft)}
+.node{display:flex;align-items:center;gap:6px;padding:6px 10px;min-height:48px}
+.children{margin:0 0 0 26px;border-left:2px solid var(--border);padding-left:4px}
 .children .node{min-height:44px}
 .children .node:hover{background:var(--soft);border-radius:8px}
 .chkhit{width:36px;height:36px;min-width:36px;display:grid;place-items:center;flex:none;
@@ -142,9 +164,11 @@ input{font:inherit;color:inherit}
 .addinput{flex:1;background:var(--surface);border:1.5px solid var(--accent);border-radius:10px;
   padding:11px 13px;min-height:46px;outline:none;width:100%}
 .addinput:focus{box-shadow:0 0 0 3px var(--accent-soft)}
-.rootadd{display:flex;align-items:center;gap:10px;margin-top:4px}
+.rootadd{display:flex;align-items:center;gap:10px;margin:0 0 4px}
 .rootadd .addinput{border-style:dashed;border-color:var(--muted)}
 .rootadd .addinput:focus{border-style:solid;border-color:var(--accent);background:var(--surface)}
+.rootadd.addbar .addinput{border-style:solid;border-color:transparent}
+.rootadd.addbar .addinput:focus{border-color:var(--accent);background:var(--surface)}
 
 /* ---------- панель пункта ---------- */
 .pop-row{display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--muted)}
@@ -194,12 +218,13 @@ input{font:inherit;color:inherit}
 /* ---------- мобильная раскладка ---------- */
 @media (max-width:880px){
   .app{grid-template-columns:1fr}
-  .side{display:none}
+  .rail,.side{display:none}
   .tabs{display:flex}
-  .main-head{padding:12px 14px}
+  .main-head{padding:10px 14px 6px}
   .main-head h2{font-size:19px}
-  .content{padding:14px 14px 90px}
-  .children{margin:0 10px 10px 20px}
+  .main-head .today{display:none}
+  .content{padding:8px 14px 90px}
+  .children{margin:0 0 0 24px}
   .pop{margin:2px 0 10px}
   .card>.pop{margin:2px 10px 10px 20px}
   .meta .due{font-size:12.5px}
@@ -210,11 +235,19 @@ input{font:inherit;color:inherit}
 </head>
 <body>
 <div class="app">
+  <aside class="rail">
+    <div class="rail-logo" title="Кипу">К</div>
+    <button class="rail-add" data-action="focus-root" aria-label="Добавить">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="railbtn themeBtn" data-action="theme" aria-label="Тема"></button>
+    <button class="railbtn cloudBtn" aria-label="Облако" title="Войти — синхронизация между телефоном и компом"></button>
+    <button class="railbtn" data-action="app-menu" aria-label="Меню">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/></svg>
+    </button>
+  </aside>
   <aside class="side">
-    <div class="brand">
-      <h1>Кипу</h1>
-      <div class="today" id="today"></div>
-    </div>
     <nav class="lists" id="lists"></nav>
     <div class="side-foot">
       <button class="li-add" data-action="add-list">＋ Новый список</button>
@@ -225,11 +258,14 @@ input{font:inherit;color:inherit}
     <div class="main-head">
       <h2 id="listTitle" data-action="rename-list" title="Переименовать"></h2>
       <span class="head-count" id="headCount"></span>
-      <button class="iconbtn" data-action="theme" id="themeBtn" aria-label="Тема"></button>
-      <button class="iconbtn" id="cloudBtn" aria-label="Облако" title="Войти — синхронизация между телефоном и компом"></button>
-      <button class="iconbtn" data-action="app-menu" aria-label="Меню">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/></svg>
-      </button>
+      <span class="today" id="today"></span>
+      <div class="headbtns">
+        <button class="iconbtn themeBtn" data-action="theme" aria-label="Тема"></button>
+        <button class="iconbtn cloudBtn" aria-label="Облако"></button>
+        <button class="iconbtn" data-action="app-menu" aria-label="Меню">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/></svg>
+        </button>
+      </div>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="content" id="content"></div>
@@ -540,8 +576,9 @@ document.addEventListener('pointercancel',()=>{
 /* ============ рендер ============ */
 function render(){
   applyTheme();
-  $('#today').textContent=new Date().toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'})
+  const todayStr=new Date().toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'})
     .replace(/ [А-ЯЁ]/,m=>m.toLowerCase());
+  const td=$('#today');if(td)td.textContent=todayStr;
   renderSide();renderTabs();renderMain();renderAppMenu();renderPicker();
 }
 
@@ -553,10 +590,11 @@ function renderSide(){
   const row=l=>{
     let t=0,d=0;walkAll(l,n=>{t++;if(effDone(n))d++;});
     const pct=t?Math.round(d/t*100):0;
+    const open=t-d;
     return `<button class="li-row${l.id===S.ui.list?' on':''}" data-action="select-list" data-id="${l.id}">
       <span class="grip" data-grip="1" aria-hidden="true">${ICON.grip}</span>
-      <span class="li-rowline"><span class="li-title">${esc(l.title)}</span>
-      <span class="li-bar"><i style="width:${pct}%"></i></span></span>
+      <span class="li-title">${esc(l.title)}</span>
+      <span class="li-count">${open||''}</span>
     </button>`;
   };
   const sec=(key,title,arr)=>{
@@ -694,14 +732,15 @@ function renderMain(){
   if(!ui.renameList)head.textContent=l.title;
   let t=0,d=0;walkAll(l,n=>{t++;if(effDone(n))d++;});
   cnt.textContent=t?d+' из '+t:'';
-  const ph=l.kind==='tasks'?'＋ Добавить задачу':'＋ Добавить пункт';
+  const ph=l.kind==='tasks'?'Добавить задачу':'Добавить пункт';
   const emptyMsg=l.kind==='tasks'
-    ?'<div class="empty"><div class="big">Раздел задач пуст</div>Добавь первую задачу — поле снизу</div>'
-    :'<div class="empty"><div class="big">Список пуст</div>Добавь первый пункт — поле снизу</div>';
+    ?'<div class="empty"><div class="big">Нет задач</div>Запишите здесь моменты вдохновения</div>'
+    :'<div class="empty"><div class="big">Список пуст</div>Добавь первый пункт — поле сверху</div>';
+  const addTop=`<div class="rootadd addbar" data-action="focus-root"><input class="addinput" data-role="root" data-list="${l.id}" placeholder="${ph}"></div>`;
   if(!l.items.length&&!ui.insert){
-    box.innerHTML=emptyMsg+rootAddHtml(l.id,ph);
+    box.innerHTML=addTop+emptyMsg;
   } else {
-    box.innerHTML=sortView(l.items).map(n=>cardHtml(n,l)).join('')+rootAddHtml(l.id,ph);
+    box.innerHTML=addTop+sortView(l.items).map(n=>cardHtml(n,l)).join('');
   }
 }
 function rootAddHtml(listId,ph){
@@ -720,7 +759,8 @@ function renderAppMenu(){
     <button data-action="import">⤒ Загрузить копию из файла</button>
     ${l?`<button data-action="clear-done">✕ Убрать выполненные в «${esc(l.title)}»</button>
     <button class="dangerbtn" data-action="remove-list">🗑 Удалить «${esc(l.title)}»</button>`:''}`;
-  const btn=$('[data-action="app-menu"]');const r=btn.getBoundingClientRect();
+  const btn=document.querySelector('.rail [data-action="app-menu"]')||$('[data-action="app-menu"]');
+  const r=btn.getBoundingClientRect();
   m.style.top=(r.bottom+6)+'px';m.style.right=(window.innerWidth-r.right)+'px';m.style.left='auto';
 }
 
@@ -752,7 +792,7 @@ function renderPicker(){
 function applyTheme(){
   const dark=S.theme==='dark'||(!S.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
-  $('#themeBtn').innerHTML=dark?ICON.sun:ICON.moon;
+  document.querySelectorAll('.themeBtn').forEach(b=>{b.innerHTML=dark?ICON.sun:ICON.moon;});
 }
 
 /* ============ тост ============ */
@@ -987,12 +1027,14 @@ async function pullAndMerge(){
 
 /* -- UI: кнопка облака в меню -- */
 function renderAuthBtn(){
-  const b=$('#cloudBtn');if(!b)return;
-  const ok=sb.client&&sb.user;
-  b.textContent=ok?'☁':(sb.client?'☁':'☁');
-  b.title=ok?('Синхронизация включена: '+sb.user.email)
-    :(sb.client?'Войти — синхронизация телефона и компа':'Облако (нажми, чтобы включить синхронизацию)');
-  b.classList.toggle('on',!!(sb.client&&sb.user));
+  document.querySelectorAll('.cloudBtn').forEach(b=>{
+    if(!b)return;
+    const ok=sb.client&&sb.user;
+    b.textContent='☁';
+    b.title=ok?('Синхронизация включена: '+sb.user.email)
+      :(sb.client?'Войти — синхронизация телефона и компа':'Облако (нажми, чтобы включить синхронизацию)');
+    b.classList.toggle('on',!!(sb.client&&sb.user));
+  });
 }
 async function cloudDialog(){
   if(!sb.client)await sbInit().catch(e=>{toast(e.message);return;});
@@ -1012,7 +1054,7 @@ async function cloudDialog(){
 }
 // клик по кнопке облака
 document.addEventListener('click',e=>{
-  if(e.target.closest('#cloudBtn'))cloudDialog();
+  if(e.target.closest('.cloudBtn'))cloudDialog();
 },true);
 
 
