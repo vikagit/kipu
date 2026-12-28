@@ -1071,8 +1071,7 @@ async function gcalFetchEvents(token){
   const evs=[];
   for(const cal of (calList.items||[])){
     if(cal.deleted||!cal.id)continue;
-    if(cal.hidden===true)continue;   /* скрытый */
-    if(cal.selected===false)continue;/* галочка «показывать» снята в настройках Google */
+    if(cal.selected!==true)continue;/* тянем только календари с галочкой «показывать» в Google: у выключенных поля selected просто НЕТ */
     let pageToken=null;
     do{
       const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal.id)+'/events');
