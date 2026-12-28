@@ -591,7 +591,7 @@ function cardHtml(n,list){
 function renderMain(){
   const l=activeList();
   const head=$('#listTitle'),cnt=$('#headCount'),box=$('#content');
-  if(l&&l.kind==='today'){head.textContent=l.title;cnt.textContent='';box.innerHTML=todayHtml();renderCalTab();return;}
+  if(l&&l.kind==='today'){head.textContent=l.title;cnt.textContent='';box.innerHTML=todayHtml();renderCalTab();calAutoSync();return;}
   if(ui.renameList&&l){
     head.style.display='none';
     let ip=$('#renameInput');
@@ -748,19 +748,24 @@ function calSourcesHtml(){
   let h=`<div class="dayline">Источники</div>`;
   if(!srcs.length){
     return h+`<div class="card calcard">
-      <div class="calhint">Календарь не подключён. Можно загрузить файл .ics (Настройки календаря Google → «Экспорт»), либо подписаться по ссылке — не только Google, любой сервис с публичной ссылкой ICS.</div>
+      <div class="calhint">Подключи календарь — и события будут видны в «Сегодня», обновляются сами.</div>
+      <button class="li-add" data-action="cal-gmail">𝔊 Google-календарь</button>
       <button class="li-add" data-action="cal-import">⤒ Загрузить файл .ics</button>
-      <button class="li-add" data-action="cal-link">🔗 Подписаться по ссылке</button>
+      <button class="li-add" data-action="cal-link">🔗 Другой календарь по ссылке</button>
     </div>`;
   }
   h+='<div class="card calcard">';
   srcs.forEach(s=>{
+    const syncBtn=s.google
+      ?`<button class="nodebtn" data-action="cal-gsync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`
+      :`<button class="nodebtn" data-action="cal-sync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`;
     h+=`<div class="calsrc"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(s.name)}
       <span style="color:var(--muted);font-size:12px"> — ${(S.cal.events||[]).filter(e=>e.srcId===s.id).length} соб.</span></span>
-      <button class="nodebtn" data-action="cal-sync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>
+      ${syncBtn}
       <button class="nodebtn" data-action="cal-remove" data-id="${s.id}" aria-label="Удалить" title="Отключить">✕</button></div>`;
   });
   h+=`<button class="li-add" data-action="cal-import">⤒ Загрузить ещё .ics</button>
+      <button class="li-add" data-action="cal-gmail">𝔊 Добавить Google-календарь</button>
       <button class="li-add" data-action="cal-link">🔗 Ещё ссылка</button></div>`;
   return h;
 }
@@ -927,8 +932,10 @@ document.addEventListener('click',e=>{
     else if(a==='go-node'){goNode(id);}
     else if(a==='unlink'){const item=findById(id);if(item){item.linked=null;save();render();}}
     else if(a==='cal-import'){$('#icsin').click();}
+    else if(a==='cal-gmail'){calConnectGoogle();}
     else if(a==='cal-link'){const url=prompt('Ссылка на календарь (ics/файл по https):');if(!url)return;
       calAddByUrl(url);}
+    else if(a==='cal-gsync'){calConnectGoogle();}
     else if(a==='cal-sync'){const s=S.cal.sources.find(x=>x.id===id);if(s&&s.url){
       syncCalSource(s).then(()=>{render();toast('Календарь обновлён');})
         .catch(e=>toast('«'+s.name+'»: '+e.message));}}
@@ -1022,12 +1029,112 @@ $('#filein').addEventListener('change',e=>{
   r.readAsText(f);e.target.value='';
 });
 
-/* -- добавление по URL с проверкой CORS: сначала пробуем прямую загрузку,
-   если не выйдет — честная ошибка с подсказкой (файл .ics всегда работает) -- */
+/* ============ Google-календарь: OAuth (Google Identity Services) ============ */
+/* Кнопка «Google-календарь»: экран Google «Разрешить доступ» → токен в браузере
+   → Calendar API (у него CORS есть) → события. Повторяющиеся события разворачивает
+   сам API (singleEvents). Токен живёт ~1ч и НЕ хранится: просим заново при синке.
+   Client ID публичный (живёт в коде), секрет на стороне Google-консоли не нужен:
+   GIS implicit-режим для браузерных приложений. */
+const GOOGLE_CLIENT_ID='772866719767-pdhdlkbrmvq0fvuuf98cvc3ktqe23p2i.apps.googleusercontent.com';
+const GAPI_SCOPE='https://www.googleapis.com/auth/calendar.readonly';
+
+/* -- запрос токена: грузим GIS, показываем окно Google -- */
+function loadGis(){
+  return new Promise((res,rej)=>{
+    if(window.google&&window.google.accounts)return res();
+    const sc=document.createElement('script');
+    sc.src='https://accounts.google.com/gsi/client';
+    sc.onload=()=>res();
+    sc.onerror=()=>rej(new Error('не загрузился Google-скрипт (нет сети?)'));
+    document.head.appendChild(sc);
+  });
+}
+function googleToken(){
+  return new Promise(async(res,rej)=>{
+    try{await loadGis();}catch(e){return rej(e);}
+    const tc=window.google.accounts.oauth2.initTokenClient({
+      client_id:GOOGLE_CLIENT_ID,
+      scope:GAPI_SCOPE,
+      callback:(resp)=>{resp.error?rej(new Error(resp.error)):res(resp.access_token);}
+    });
+    tc.requestAccessToken();
+  });
+}
+
+/* -- загрузка событий из Calendar API (ближайшие 90 дней + прошедшие 14) -- */
+async function gcalFetchEvents(token){
+  const now=new Date();
+  const from=new Date(now.getTime()-14*864e5).toISOString();
+  const to=new Date(now.getTime()+90*864e5).toISOString();
+  const calList=await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',{headers:{Authorization:'Bearer '+token}})
+    .then(r=>r.ok?r.json():Promise.reject(new Error('список календарей: HTTP '+r.status)));
+  const evs=[];
+  for(const cal of (calList.items||[])){
+    if(cal.deleted||!cal.id)continue;
+    let pageToken=null;
+    do{
+      const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal.id)+'/events');
+      u.searchParams.set('timeMin',from);
+      u.searchParams.set('timeMax',to);
+      u.searchParams.set('singleEvents','true');
+      u.searchParams.set('orderBy','startTime');
+      u.searchParams.set('maxResults','250');
+      if(pageToken)u.searchParams.set('pageToken',pageToken);
+      const page=await fetch(u,{headers:{Authorization:'Bearer '+token}})
+        .then(r=>r.ok?r.json():Promise.reject(new Error('события: HTTP '+r.status)));
+      for(const e of (page.items||[])){
+        const dt=e.start&&(e.start.date||e.start.dateTime);
+        if(!dt)continue;
+        const date=dt.slice(0,10);
+        const time=(e.start.dateTime&&e.start.dateTime.length>=16)?dt.slice(11,13)+dt.slice(14,16):null;
+        evs.push({date,time,title:(e.summary||'(без названия)'),src:cal.summary||'Google'});
+      }
+      pageToken=(page.items&&page.nextPageToken)?page.nextPageToken:null;
+    }while(pageToken);
+  }
+  return evs;
+}
+
+/* -- подключение: экран Google → события -- */
+async function calConnectGoogle(){
+  toast('Открываю Google…');
+  try{
+    const token=await googleToken();
+    const evs=await gcalFetchEvents(token);
+    window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
+    const evs2=evs.map(e=>({date:e.date,time:e.time,title:e.title}));
+    /* один источник «Google» — обновляем, а не дублируем */
+    let src=S.cal.sources.find(s=>s.google);
+    if(!src){src={id:uid(),name:'Google',google:true};S.cal.sources.push(src);}
+    replaceEvents(src.id,evs2,'Google');
+    S.cal.lastSync=Date.now();
+    saveLocal();render();
+    toast('Google-календарь подключён: '+evs2.length+' событий');
+  }catch(e){
+    toast('Google: '+((e&&e.message)||e));
+  }
+}
+/* -- автосинк: при открытии «Сегодня» тихо спрашиваем токен заново, если >6ч -- */
+async function calAutoSync(){
+  const srcs=S.cal.sources||[];
+  if(!srcs.some(s=>s.google))return;
+  if(Date.now()-(S.cal.lastSync||0)<6*3600*1000)return;
+  try{
+    const token=await googleToken();
+    const evs=await gcalFetchEvents(token);
+    window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
+    const src=S.cal.sources.find(s=>s.google);
+    replaceEvents(src.id,evs.map(e=>({date:e.date,time:e.time,title:e.title})),'Google');
+    S.cal.lastSync=Date.now();saveLocal();render();
+  }catch(e){/* не дала доступ / офлайн — при следующем открытии */}
+}
+
+/* -- добавление по ссылке: любой НЕ-Google сервис с публичным ICS -- */
 async function calAddByUrl(url){
   const u=(url||'').trim();
   if(!u)return;
   if(!/^https?:\/\//i.test(u))return toast('Ссылка должна начинаться с http:// или https://');
+  if(/calendar\.google\.com/i.test(u))return toast('Для Google нажми кнопку «Google-календарь» — там вход через Google');
   const name=u.replace(/^https?:\/\//,'').split('/')[0];
   toast('Загружаю календарь…');
   try{
@@ -1040,11 +1147,12 @@ async function calAddByUrl(url){
     S.cal.sources.push(src);
     replaceEvents(src.id,evs,src.name);
     saveLocal();render();
-    toast('Календарь подключён: '+evs.length+' событий');
+    toast('Календарь «'+name+'» подключён: '+evs.length+' событий');
   }catch(e){
-    toast('Не вышло: '+((e&&e.message)||e)+' — браузер мог запретить доступ с этого сайта (CORS). Тогда скачай ics-файл и загрузи его кнопкой «Загрузить файл .ics»');
+    toast('Не вышло: '+((e&&e.message)||e)+' — сайт мог запретить доступ из браузера (CORS). Тогда скачай ics-файл и загрузи кнопкой «Загрузить файл .ics»');
   }
 }
+
 /* -- файл .ics: надёжный путь для Google-календаря (Настройки → Импорт и экспорт → Экспорт) -- */
 $('#icsin').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
