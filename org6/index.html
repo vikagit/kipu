@@ -1097,6 +1097,28 @@ async function gcalFetchEvents(token){
   return evs;
 }
 
+/* -- диагностика: как Google подписал каждый календарь (для отладки фильтра) -- */
+async function calDiag(){
+  try{
+    const token=await googleToken();
+    const calList=await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',{headers:{Authorization:'Bearer '+token}})
+      .then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)));
+    window.google&&window.google.accounts.oauth2.revoke(token,()=>{});
+    const lines=(calList.items||[]).map(c=>
+      (c.summaryOverride||c.summary||c.id)
+      +' | access='+(c.accessRole||'?')
+      +' | hidden='+(c.hidden===undefined?'-':c.hidden)
+      +' | selected='+(c.selected===undefined?'-':c.selected)
+      +' | deleted='+(c.deleted===undefined?'-':c.deleted)
+      +' | primary='+(c.primary?'да':'нет')
+    );
+    console.log('CALDIAG\n'+lines.join('\n'));
+    alert('Список календарей (скопируй и пришли в чат):\n\n'
+      +(lines.join('\n')||'(пусто)'));
+  }catch(e){toast('Диагностика: '+((e&&e.message)||e));}
+}
+window.CALDIAG=calDiag;
+
 /* -- подключение: экран Google → события -- */
 async function calConnectGoogle(){
   toast('Открываю Google…');
