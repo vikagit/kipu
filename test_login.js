@@ -63,13 +63,14 @@ function check(name,cond,extra){
   const txt=async s=>(await ev(`(document.querySelector('${s}')||{}).textContent||''`)).result.result.value;
   const click=async s=>{await ev(`document.querySelector('${s}').click()`);await wait(250);};
 
-  /* -- 1. клик по кнопке облака без сессии открывает модалку -- */
+  /* -- 1. клик по кнопке облака без сессии открывает МЕНЮ, не модалку -- */
   await ev(`(function(){
     /* мок: supabase уже создан с пустышкой? сбросим и подставим управляемый клиент */
     sb.client={auth:{
       getSession:async()=>({data:{session:null}}),
       onAuthStateChange:()=>({}),
       signUp:async()=>({error:{message:'mock network off'}}),
+      signOut:async()=>{window.__signedOut=true;return {};},
       signInWithPassword:async({email,password})=>{
         window.__mockCalls.push({email,password});
         return {error:({'vic@example.com':{message:'Invalid login credentials'}})[email]
@@ -80,7 +81,14 @@ function check(name,cond,extra){
     window.__mockCalls=[];
   })()`);
   await click('.cloudBtn');
-  check('модалка открылась', await q('#loginmask .login'));
+  check('клик ☁ открывает меню облака', await q('#cloudmenu'));
+  check('меню: есть вход в облако', (await txt('#cloudmenu')).includes('Войти в облако'));
+  check('меню: есть календари (Google/.ics/ссылка)', (await txt('#cloudmenu')).includes('Google-календарь')&&(await txt('#cloudmenu')).includes('.ics')&&(await txt('#cloudmenu')).includes('ссылке'));
+  check('«Источники» больше не в «Сегодня»', !(await ev(`(document.querySelector('#main')||document.body).textContent.includes('Источники')`)).result.result.value);
+  /* клик «Войти в облако…» в меню открывает модалку */
+  await ev(`document.querySelector('#cloudmenu [data-action=cloud-login]').click()`);
+  await wait(250);
+  check('пункт меню открывает модалку входа', await q('#loginmask .login'));
   check('нет prompt-прошлого: это форма', await q('#loginmask input[type=email]')&&await q('#loginmask input[type=password]'));
   check('autocomplete username', (await ev(`document.querySelector('#loginmask input[type=email]').autocomplete`)).result.result.value==='username');
   check('autocomplete current-password', (await ev(`document.querySelector('#loginmask input[type=password]').autocomplete`)).result.result.value==='current-password');
@@ -116,10 +124,15 @@ function check(name,cond,extra){
   await click('#loginmask [data-action=login-close]');
   check('модалка закрылась', !(await q('#loginmask')));
 
-  /* -- 6. при живой сессии кнопка облака НЕ открывает модалку -- */
+  /* -- 6. при живой сессии кнопка облака открывает МЕНЮ с «Выйти» -- */
   await ev(`sb.user={id:'u1',email:'vic@example.com'}`);
   await click('.cloudBtn');
-  check('есть сессия: модалки нет', !(await q('#loginmask')));
+  check('есть сессия: открылось меню с email', (await txt('#cloudmenu')).includes('vic@example.com'));
+  check('в меню есть «Выйти»', (await txt('#cloudmenu')).includes('Выйти'));
+  await ev(`document.querySelector('#cloudmenu [data-action=cloud-logout]').click()`);
+  await wait(300);
+  check('«Выйти» зовёт signOut', (await ev('window.__signedOut===true')).result.result.value);
+  check('после выхода меню закрылось', !(await q('#cloudmenu')));
   await ev(`sb.user=null`);
 
   /* -- 7. Escape закрывает -- */
