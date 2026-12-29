@@ -1468,8 +1468,9 @@ async function pullAndMerge(){
       sb.client.from('med_logs').select('*')
     ]);
     if(!lists||!items)return;
-    /* препараты: облако главнее, но локальные отметки сегодняшние не теряем */
-    if(rmeds){
+    /* препараты: облако главнее, ЕСЛИ оно непустое; пустое не затирает
+       локальное (таблицу только что создали / телефон не синкался) */
+    if(rmeds&&rmeds.length){
       const local=S.medLogs||[];
       S.meds=rmeds.map(m=>({id:m.id,text:m.text,rule:m.rule,hint:m.hint}));
       S.medLogs=(rlogs||[]).map(l=>({med:l.med,date:l.date,ts:null}));
