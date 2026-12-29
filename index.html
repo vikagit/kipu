@@ -215,6 +215,41 @@ input{font:inherit;color:inherit}
 .prow.done .pt{text-decoration:line-through;color:var(--muted)}
 .prow .pt{flex:1;min-width:0}
 
+/* ---------- «Сегодня» и календари ---------- */
+.today-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:10px 12px;border-radius:10px;min-height:48px;margin:2px 0 6px;font-size:15.5px}
+.today-row:hover{background:var(--soft)}
+.today-row.on{background:var(--ink);color:var(--bg)}
+.today-row .ticon{width:18px;height:18px;flex:none;display:inline-flex}
+.today-row .ticon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:2px 0 18px}
+.day{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 2px 6px;
+  text-align:center;min-height:58px}
+.day.now{border-color:var(--accent);background:var(--accent-soft)}
+.day.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+.day{cursor:pointer}
+.day .dw{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.day .dd{font-size:15px;margin-top:2px}
+.day .dc{font-size:11px;color:var(--accent);margin-top:3px;min-height:14px;font-variant-numeric:tabular-nums}
+.dayline{margin:20px 0 8px;font-size:11.5px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;
+  display:flex;gap:8px;align-items:center}
+.evrow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;box-shadow:var(--shadow);padding:10px 14px;margin:0 0 8px;min-height:48px}
+.evrow.done{opacity:.66}
+.evtime{font-size:13.5px;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:52px}
+.evsrc{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap;flex:none}
+.medrow{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;box-shadow:var(--shadow);padding:8px 14px;margin:0 0 8px;min-height:48px}
+.medrow .hint{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.medrow.done{opacity:.66}
+.medrow.done .t{text-decoration:line-through;text-decoration-color:rgba(139,133,120,.7)}
+.calcard{padding:8px}
+.calsrc{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:8px}
+.calsrc:hover{background:var(--soft)}
+.calhint{padding:10px 12px;font-size:14px;color:var(--muted);line-height:1.55}
+@media (max-width:880px){.week{gap:4px}.evtime{min-width:44px}.evsrc{display:none}}
+
 /* ---------- мобильная раскладка ---------- */
 @media (max-width:880px){
   .app{grid-template-columns:1fr}
@@ -273,6 +308,7 @@ input{font:inherit;color:inherit}
 </div>
 <div class="toast" id="toast"></div>
 <input type="file" id="filein" accept=".json,application/json" hidden>
+<input type="file" id="icsin" accept=".ics,text/calendar" hidden>
 
 <script>
 'use strict';
@@ -299,6 +335,7 @@ function migrateIds(){
   return changed;
 }
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const fmtDue=iso=>{const d=new Date(iso+'T00:00:00');
   const s=d.toLocaleDateString('ru',{day:'numeric',month:'short'});
   return (d.getFullYear()!==new Date().getFullYear()?d.toLocaleDateString('ru',{year:'numeric'})+' ':'')+s;};
@@ -310,11 +347,12 @@ const ICON={
   dots:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
   grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>',
   sun:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/></svg>',
-  moon:'<svg viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5z"/></svg>'
+  moon:'<svg viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5z"/></svg>',
+  cal:'<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>'
 };
 
 /* ============ данные ============ */
-function seed(){return {v:2,theme:null,ui:{list:null},lists:[
+function seed(){return {v:2,theme:null,ui:{list:null},meds:[],medLogs:[],lists:[
   {id:uid(),title:'Задачи',kind:'tasks',items:[
     {id:uid(),text:'Первая задача — кликни и отметь',open:false,done:false,children:[]}
   ]},
@@ -327,7 +365,7 @@ function seed(){return {v:2,theme:null,ui:{list:null},lists:[
   {id:uid(),title:'Что радует',kind:'check',items:[]}
 ]};}
 
-let S, ui={insert:null,edit:null,menu:null,appMenu:false,renameList:false,flash:null,picker:null};
+let S, ui={insert:null,edit:null,menu:null,appMenu:false,renameList:false,flash:null,picker:null,day:null,medMenu:null};
 
 function migrate(d){
   if(!d.v||d.v<2){
@@ -341,6 +379,8 @@ function migrate(d){
       l.kind=deep?'tasks':'check';
     });
   }
+  d.meds=d.meds||[];          /* этап 2: трекер таблеток */
+  d.medLogs=d.medLogs||[];
   return d;
 }
 function load(){
@@ -348,10 +388,24 @@ function load(){
     if(d&&Array.isArray(d.lists))return migrate(d);}}catch(e){}
   return null;
 }
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));queuePush();}catch(e){toast('Не удалось сохранить: хранилище недоступно');}}
+function save(){
+  try{localStorage.setItem(LS_KEY,JSON.stringify({...S,cal:undefined}));}catch(e){toast('Не удалось сохранить: хранилище недоступно');}
+  queuePush();
+}
+/* -- календари живут ОТДЕЛЬНО от LS_KEY: в облако не уходят никогда (в ссылке — секретный токен) -- */
+const CAL_KEY=LS_KEY+'-cal';
+function calLoad(){try{const raw=localStorage.getItem(CAL_KEY);if(raw){const c=JSON.parse(raw);
+  if(c&&Array.isArray(c.sources))return c;}}catch(e){}
+  return {sources:[],events:[],lastSync:0};}
+function saveLocal(){try{localStorage.setItem(CAL_KEY,JSON.stringify(S.cal));}catch(e){}}
 
 function findList(id){return S.lists.find(l=>l.id===id)||null;}
-function activeList(){return findList(S.ui.list)||S.lists[0]||null;}
+/* «Сегодня» — виртуальный раздел: просрочка + день + события календаря */
+const TODAY_LIST={id:'today',title:'Сегодня',kind:'today',items:[]};
+function activeList(){
+  if(S.ui.list===TODAY_LIST.id)return TODAY_LIST;
+  return findList(S.ui.list)||S.lists[0]||null;
+}
 function walkAll(list,fn){(function walk(nodes){nodes.forEach(n=>{fn(n);walk(n.children||[]);});})(list.items);}
 function findById(id){let r=null;S.lists.forEach(l=>walkAll(l,n=>{if(n.id===id)r=n;}));return r;}
 function effDone(n){return (n.children||[]).length?n.children.every(effDone):!!n.done;}
@@ -604,12 +658,22 @@ function renderSide(){
     </button>`+(closed?'':arr.map(row).join(''));
   };
   box.innerHTML=
+    `<button class="today-row${S.ui.list===TODAY_LIST.id?' on':''}" data-action="select-list" data-id="today">
+      <span class="ticon">${ICON.cal}</span><span>Сегодня</span>${calDot()}
+    </button>`+
     (tasks.length?sec('tasks','Задачи',tasks):'')+
     sec('check','Списки',checks);
 }
+function calDot(){
+  const t=todayStr();
+  const n=S.cal&&S.cal.events?S.cal.events.filter(e=>e.date===t).length:0;
+  return n?`<span class="sec-count" style="margin-left:auto">${n}</span>`:'';
+}
 
 function renderTabs(){
-  $('#tabs').innerHTML=S.lists.map(l=>
+  $('#tabs').innerHTML=
+    `<button class="tab${S.ui.list===TODAY_LIST.id?' on':''}" data-action="select-list" data-id="today">Сегодня</button>`+
+    S.lists.map(l=>
     `<button class="tab${l.id===S.ui.list?' on':''}" data-action="select-list" data-id="${l.id}">${esc(l.title)}</button>`
   ).join('');
 }
@@ -717,6 +781,7 @@ function cardHtml(n,list){
 function renderMain(){
   const l=activeList();
   const head=$('#listTitle'),cnt=$('#headCount'),box=$('#content');
+  if(l&&l.kind==='today'){head.textContent=l.title;cnt.textContent='';box.innerHTML=todayHtml();renderCalTab();calAutoSync();return;}
   if(ui.renameList&&l){
     head.style.display='none';
     let ip=$('#renameInput');
@@ -748,16 +813,237 @@ function rootAddHtml(listId,ph){
   return `<div class="rootadd"><input class="addinput" data-role="root" data-list="${listId}" placeholder="${ph}"></div>`;
 }
 
+/* ============ «Сегодня» и календари ============ */
+/* ============ таблетки ============ */
+/* Пусто → нейтральный сеанс из трёх (вшивать данные Виктории в файл НЕЛЬЗЯ —
+   файл публичен; это те же «Задачи/Кино…», просто стартовый набор). */
+function seedMeds(){
+  return [
+    {id:uid(),text:'Железо',rule:'alternate',hint:'утро, натощак'},
+    {id:uid(),text:'Витамин D',rule:'daily',hint:'за завтраком, с жирами'},
+    {id:uid(),text:'Коллаген',rule:'daily',hint:'за ужином'}
+  ];
+}
+function medLogOf(medId,date){return (S.medLogs||[]).find(l=>l.med===medId&&l.date===date);}
+/* последний приём ДО сегодня (для «через день»: чёт/нечёт дней от него) */
+function medLastTaken(medId){
+  const t=todayStr();
+  let last=null;
+  (S.medLogs||[]).forEach(l=>{if(l.med===medId&&l.date<t&&(!last||l.date>last))last=l.date;});
+  return last;
+}
+/* нужен ли сегодня: daily — всегда; alternate — вчера не принимала */
+function medDueToday(m){
+  if(m.rule!=='alternate')return true;
+  const yesterday=ymd(new Date(Date.now()-864e5));
+  return !medLogOf(m.id,yesterday);
+}
+function medsHtml(){
+  const meds=S.meds||[];
+  if(!meds.length)return '';
+  const t=todayStr();
+  const due=meds.filter(medDueToday);
+  if(!due.length)return '';
+  let h='<div class="dayline">Таблетки</div>';
+  due.forEach(m=>{
+    const done=!!medLogOf(m.id,t);
+    h+=`<div class="medrow${done?' done':''}">
+      <button class="chkhit" data-action="med-toggle" data-id="${m.id}" aria-label="Отметить">
+        <span class="chk${done?' on':''}">${ICON.check}</span></button>
+      <span class="nodetext"><span class="t">${esc(m.text)}</span>${m.hint?`<span class="hint">${esc(m.hint)}</span>`:''}</span>
+      <span class="acts"><button class="nodebtn" data-action="med-menu" data-id="${m.id}" aria-label="Ещё">${ICON.dots}</button></span>
+    </div>${ui.medMenu===m.id?medMenuHtml(m):''}`;
+  });
+  /* строка «+ добавить препарат» */
+  h+=`<button class="li-add" data-action="med-add" style="margin:2px 0 10px">＋ Добавить препарат</button>`;
+  return h;
+}
+function medToggle(id){
+  const t=todayStr();
+  const ex=medLogOf(id,t);
+  if(ex)S.medLogs=S.medLogs.filter(l=>l!==ex);
+  else S.medLogs.push({med:id,date:t,ts:Date.now()});
+  save();render();
+}
+function medMenuHtml(m){
+  const logs=(S.medLogs||[]).filter(l=>l.med===m.id).sort((a,b)=>a.date<b.date?1:-1).slice(0,14);
+  const hist=logs.map(l=>`<span style="white-space:nowrap">${esc(fmtDue(l.date))}${l.date===todayStr()?' ✓':''}</span>`).join(' · ')||'<span style="color:var(--muted)">приёмов пока нет</span>';
+  return `<div class="pop" data-pop="${m.id}">
+    <div class="pop-row" style="color:var(--muted);font-size:13px;overflow-wrap:anywhere">${hist}</div>
+    <button class="popbtn" data-action="med-edit" data-id="${m.id}">✎ Название и правило</button>
+    <button class="popbtn dangerbtn" data-action="med-remove" data-id="${m.id}">🗑 Удалить препарат</button>
+  </div>`;
+}
+function renderMedsMenu(){
+  if(!ui.medMenu)return;
+  const host=document.querySelector('[data-action="med-menu"][data-id="'+ui.medMenu+'"]');
+  /* меню рисуется в поток после строки — проще перерендером todayHtml */
+}
+
+function fmtTime(hhmm){return hhmm.slice(0,2)+':'+hhmm.slice(2);}
+function todayHtml(){
+  const t=todayStr();
+  let h='';
+  /* -- неделя -- */
+  const mon=new Date();const wd=(mon.getDay()+6)%7;mon.setDate(mon.getDate()-wd);
+  h+='<div class="week">';
+  for(let i=0;i<7;i++){
+    const d=new Date(mon);d.setDate(mon.getDate()+i);
+    const ds=ymd(d);
+    const evs=(S.cal.events||[]).filter(e=>e.date===ds);
+    h+=`<div class="day${ds===t?' now':''}${ds===ui.day?' sel':''}" data-action="pick-day" data-id="${ds}">
+      <div class="dw">${d.toLocaleDateString('ru',{weekday:'short'})}</div>
+      <div class="dd">${d.getDate()}</div>
+      <div class="dc">${evs.length||''}</div></div>`;
+  }
+  h+='</div>';
+  const sel=ui.day||t;
+  /* -- просроченные задачи -- */
+  const over=[];S.lists.forEach(l=>{if(l.kind!=='tasks')return;
+    walkAll(l,n=>{if(n.due&&n.due<t&&!effDone(n))over.push({n,l});});});
+  if(over.length){
+    h+='<div class="dayline">Просрочено</div>';
+    over.sort((a,b)=>a.n.due<b.n.due?-1:1).forEach(({n,l})=>{
+      h+=`<div class="evrow" data-id="${n.id}" data-action="go-node"><span class="evtime${''}" style="color:var(--danger)">${esc(fmtDue(n.due))}</span>
+        <span class="t" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(n.text)}</span><span class="evsrc">${esc(l.title)}</span></div>`;
+    });
+  }
+  /* -- задачи на выбранный день -- */
+  const tasksToday=[];S.lists.forEach(l=>{if(l.kind!=='tasks')return;
+    walkAll(l,n=>{if(n.due===sel&&!effDone(n))tasksToday.push({n,l});});});
+  if(tasksToday.length||ui.day){
+    h+='<div class="dayline">Задачи на '+esc(fmtDue(sel))+'</div>';
+    tasksToday.forEach(({n,l})=>{
+      h+=`<div class="evrow" data-id="${n.id}" data-action="go-node"><span class="evtime">задача</span>
+        <span class="t" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(n.text)}</span><span class="evsrc">${esc(l.title)}</span></div>`;
+    });
+    if(!tasksToday.length)h+='<div class="calhint">Задач на этот день нет</div>';
+  }
+  /* -- таблетки (только на сегодня; «через день» от последнего приёма) -- */
+  if(!ui.day)h+=medsHtml();
+  /* -- события календаря -- */
+  const evs=(S.cal.events||[]).filter(e=>e.date===sel).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
+  h+='<div class="dayline">Календарь</div>';
+  if(evs.length)evs.forEach(e=>{
+    h+=`<div class="evrow"><span class="evtime">${e.time?esc(fmtTime(e.time)):'весь день'}</span>
+      <span class="t" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(e.title)}</span><span class="evsrc">${esc(e.src||'')}</span></div>`;
+  });
+  else h+='<div class="calhint">Событий нет'+((S.cal.sources||[]).length?'':' — календарь ещё не подключён')+'</div>';
+  /* -- источники (сворачиваются) -- */
+  h+=calSourcesHtml();
+  return h;
+}
+
+function calSourcesHtml(){
+  const srcs=S.cal.sources||[];
+  let h=`<div class="dayline">Источники</div>`;
+  if(!srcs.length){
+    return h+`<div class="card calcard">
+      <div class="calhint">Подключи календарь — и события будут видны в «Сегодня», обновляются сами.</div>
+      <button class="li-add" data-action="cal-gmail">𝔊 Google-календарь</button>
+      <button class="li-add" data-action="cal-import">⤒ Загрузить файл .ics</button>
+      <button class="li-add" data-action="cal-link">🔗 Другой календарь по ссылке</button>
+    </div>`;
+  }
+  h+='<div class="card calcard">';
+  srcs.forEach(s=>{
+    const syncBtn=s.google
+      ?`<button class="nodebtn" data-action="cal-gsync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`
+      :`<button class="nodebtn" data-action="cal-sync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`;
+    h+=`<div class="calsrc"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(s.name)}
+      <span style="color:var(--muted);font-size:12px"> — ${(S.cal.events||[]).filter(e=>e.srcId===s.id).length} соб.</span></span>
+      ${syncBtn}
+      <button class="nodebtn" data-action="cal-remove" data-id="${s.id}" aria-label="Удалить" title="Отключить">✕</button></div>`;
+  });
+  h+=`<button class="li-add" data-action="cal-import">⤒ Загрузить ещё .ics</button>
+      <button class="li-add" data-action="cal-gmail">𝔊 Добавить Google-календарь</button>
+      <button class="li-add" data-action="cal-link">🔗 Ещё ссылка</button></div>`;
+  return h;
+}
+
+function renderCalTab(){}
+function goNode(id){
+  const n=findById(id);if(!n)return toast('Задача не найдена');
+  goTask(id);
+}
+
+/* -- парсер iCalendar: события с датами (DTSTART/DTEND/VALUE=DATE), RRULE не берём -- */
+function parseIcs(text){
+  function unfold(s){return s.replace(/\r\n[ \t]/g,'').replace(/\n[ \t]/g,'');}
+  function evValue(e,k){
+    for(const line of e){
+      if(line.startsWith('DTSTART'))return line.split(':')[1].trim();
+    }
+    return null;
+  }
+  const events=[];
+  const lines=unfold(text).split(/\r?\n/);
+  let cur=null;
+  for(const line of lines){
+    if(line==='BEGIN:VEVENT'){cur=[];continue;}
+    if(line==='END:VEVENT'){if(cur)events.push(cur);cur=null;continue;}
+    if(cur)cur.push(line);
+  }
+  const out=[];
+  for(const e of events){
+    const dt=evValue(e,'DTSTART');
+    if(!dt||dt.length<8)continue;
+    let date=null,time=null;
+    if(/^\d{8}$/.test(dt)){date=dt.slice(0,4)+'-'+dt.slice(4,6)+'-'+dt.slice(6,8);}
+    else if(/^\d{8}T\d{6}/.test(dt)){date=dt.slice(0,4)+'-'+dt.slice(4,6)+'-'+dt.slice(6,8);time=dt.slice(9,13);}
+    else continue;
+    let title='';
+    for(const line of e){
+      if(line.startsWith('SUMMARY:'))title=line.slice(8).trim();
+    }
+    if(title)out.push({date,time,title});
+  }
+  return out;
+}
+
+function addCalSource(name,evs){
+  const id=uid();
+  const src={id,name:name.trim()||('Календарь '+(S.cal.sources.length+1))};
+  S.cal.sources.push(src);
+  replaceEvents(id,evs,src.name);
+  saveLocal();render();toast('Календарь «'+src.name+'» подключён: '+evs.length+' событий');
+}
+function replaceEvents(srcId,evs,srcName){
+  S.cal.events=(S.cal.events||[]).filter(e=>e.srcId!==srcId);
+  evs.forEach(e=>S.cal.events.push({id:uid(),srcId,date:e.date,time:e.time||null,title:e.title,src:srcName}));
+}
+function removeCalSource(id){
+  S.cal.sources=S.cal.sources.filter(s=>s.id!==id);
+  S.cal.events=(S.cal.events||[]).filter(e=>e.srcId!==id);
+  saveLocal();render();toast('Календарь отключён');
+}
+async function syncCalSource(s){
+  const r=await fetch(s.url);
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const text=await r.text();
+  replaceEvents(s.id,parseIcs(text),s.name);
+  saveLocal();
+}
+async function syncAllCalendars(){
+  let ok=0;
+  for(const s of S.cal.sources){
+    if(!s.url)continue;
+    try{await syncCalSource(s);ok++;}catch(e){toast('«'+s.name+'»: '+e.message);}
+  }
+  if(ok)render();
+}
+
 function renderAppMenu(){
   let m=$('#appmenu');
   if(!ui.appMenu){if(m)m.remove();return;}
   if(!m){m=document.createElement('div');m.className='appmenu';m.id='appmenu';document.body.appendChild(m);}
   const l=activeList();
+  const isToday=l&&l.kind==='today';
   m.innerHTML=`
     <button data-action="collapse-all">↕ Свернуть все ветки</button>
     <button data-action="export">⤓ Сохранить копию в файл</button>
     <button data-action="import">⤒ Загрузить копию из файла</button>
-    ${l?`<button data-action="clear-done">✕ Убрать выполненные в «${esc(l.title)}»</button>
+    ${l&&!isToday?`<button data-action="clear-done">✕ Убрать выполненные в «${esc(l.title)}»</button>
     <button class="dangerbtn" data-action="remove-list">🗑 Удалить «${esc(l.title)}»</button>`:''}`;
   const btn=document.querySelector('.rail [data-action="app-menu"]')||$('[data-action="app-menu"]');
   const r=btn.getBoundingClientRect();
@@ -810,11 +1096,12 @@ function toast(text,actionLabel,onAction){
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-action]');
   if(t){const a=t.dataset.action,id=t.dataset.id;const l=activeList();
-    if(a==='select-list'){S.ui.list=id;ui.insert=ui.edit=ui.menu=ui.picker=null;save();render();}
+    if(a==='select-list'){S.ui.list=id;ui.insert=ui.edit=ui.menu=ui.picker=null;ui.day=null;save();render();}
+    else if(a==='pick-day'){ui.day=(ui.day===id)?null:id;render();}
     else if(a==='toggle-sec'){S.ui.sec=S.ui.sec||{};S.ui.sec[id]=!S.ui.sec[id];save();renderSide();}
     else if(a==='add-list'){const name=prompt('Название нового списка');if(name!==null&&name.trim()){addList(name,'check');render();}}
     else if(a==='add-tasks'){const name=prompt('Название раздела задач');if(name!==null&&name.trim()){addList(name,'tasks');render();}}
-    else if(a==='rename-list'){ui.renameList=true;render();}
+    else if(a==='rename-list'){if(l&&l.kind==='today')return;ui.renameList=true;render();}
     else if(a==='theme'){const dark=document.documentElement.dataset.theme==='dark';S.theme=dark?'light':'dark';save();applyTheme();}
     else if(a==='app-menu'){ui.appMenu=!ui.appMenu;renderAppMenu();}
     else if(a==='export')exportData();
@@ -834,7 +1121,31 @@ document.addEventListener('click',e=>{
     else if(a==='pick-task'){const item=findById(ui.picker.item);if(item){item.linked=id;}ui.picker=null;save();render();toast('Ссылка поставлена');}
     else if(a==='close-picker'){ui.picker=null;render();}
     else if(a==='go-task'){const item=findById(id);if(item&&item.linked)goTask(item.linked);}
+    else if(a==='go-node'){goNode(id);}
     else if(a==='unlink'){const item=findById(id);if(item){item.linked=null;save();render();}}
+    else if(a==='cal-import'){$('#icsin').click();}
+    else if(a==='cal-gmail'){calConnectGoogle();}
+    else if(a==='cal-link'){const url=prompt('Ссылка на календарь (ics/файл по https):');if(!url)return;
+      calAddByUrl(url);}
+    else if(a==='cal-gsync'){calConnectGoogle();}
+    else if(a==='cal-sync'){const s=S.cal.sources.find(x=>x.id===id);if(s&&s.url){
+      syncCalSource(s).then(()=>{render();toast('Календарь обновлён');})
+        .catch(e=>toast('«'+s.name+'»: '+e.message));}}
+    else if(a==='cal-remove'){if(confirm('Отключить календарь и убрать его события?'))removeCalSource(id);}
+    else if(a==='med-toggle'){medToggle(id);}
+    else if(a==='med-menu'){ui.medMenu=ui.medMenu===id?null:id;render();}
+    else if(a==='med-add'){const name=prompt('Название препарата:');if(name===null||!name.trim())return;
+      const rule=confirm('Принимать КАЖДЫЙ ДЕНЬ? (Отмена — через день)')?'daily':'alternate';
+      const hint=prompt('Подсказка (например: утро, натощак) — можно пропустить:')||'';
+      S.meds.push({id:uid(),text:name.trim(),rule,hint:hint.trim()||null});save();render();}
+    else if(a==='med-edit'){ui.medMenu=null;const m=S.meds.find(x=>x.id===id);if(!m)return;
+      const name=prompt('Название:',m.text);if(name===null)return;
+      const rule=confirm('КАЖДЫЙ ДЕНЬ? (Отмена — через день)')?'daily':'alternate';
+      const hint=prompt('Подсказка:',m.hint||'');if(hint===null)return;
+      m.text=name.trim()||m.text;m.rule=rule;m.hint=hint.trim()||null;save();render();}
+    else if(a==='med-remove'){ui.medMenu=null;const m=S.meds.find(x=>x.id===id);if(!m)return;
+      if(confirm('Удалить «'+m.text+'» вместе с историей приёмов?')){
+        S.meds=S.meds.filter(x=>x.id!==id);S.medLogs=S.medLogs.filter(l=>l.med!==id);save();render();}}
     else if(a==='focus-root'){setTimeout(()=>{const ip=$('[data-role="root"]');if(ip)ip.focus();},0);}
     if(a!=='app-menu'&&ui.appMenu&&!e.target.closest('.appmenu')){ui.appMenu=false;renderAppMenu();}
     return;
@@ -848,6 +1159,8 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if(ui.picker){ui.picker=null;render();return;}
     if(ui.insert||ui.edit||ui.menu||ui.renameList){ui.insert=ui.edit=ui.menu=null;ui.renameList=false;render();}
+    if(ui.medMenu){ui.medMenu=null;render();}
+    if(ui.day){ui.day=null;render();}
     if(ui.appMenu){ui.appMenu=false;renderAppMenu();}
   }
 });
@@ -888,7 +1201,7 @@ document.addEventListener('change',e=>{
 
 /* ============ экспорт / импорт ============ */
 function exportData(){
-  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({...S,cal:undefined},null,1)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='plan-'+todayStr()+'.json';a.click();
@@ -902,8 +1215,146 @@ $('#filein').addEventListener('change',e=>{
     const d=JSON.parse(r.result);
     if(!d||!Array.isArray(d.lists))throw 0;
     if(confirm('Заменить текущие данные копией из файла «'+f.name+'»?')){
-      S=migrate(d);S.ui=S.ui||{};S.ui.list=S.lists[0]?S.lists[0].id:null;pruneLinks();save();render();toast('Данные загружены');}
+      const keepCal=S.cal;   /* календари не в копии — сохраняем */
+      S=migrate(d);S.cal=keepCal;S.ui=S.ui||{};S.ui.list=S.lists[0]?S.lists[0].id:null;pruneLinks();save();render();toast('Данные загружены');}
   }catch(err){toast('Файл не похож на копию Плана');}};
+  r.readAsText(f);e.target.value='';
+});
+
+/* ============ Google-календарь: OAuth (Google Identity Services) ============ */
+/* Кнопка «Google-календарь»: экран Google «Разрешить доступ» → токен в браузере
+   → Calendar API (у него CORS есть) → события. Повторяющиеся события разворачивает
+   сам API (singleEvents). Токен живёт ~1ч и НЕ хранится: просим заново при синке.
+   Client ID публичный (живёт в коде), секрет на стороне Google-консоли не нужен:
+   GIS implicit-режим для браузерных приложений. */
+const GOOGLE_CLIENT_ID='772866719767-pdhdlkbrmvq0fvuuf98cvc3ktqe23p2i.apps.googleusercontent.com';
+const GAPI_SCOPE='https://www.googleapis.com/auth/calendar.readonly';
+
+/* -- запрос токена: грузим GIS, показываем окно Google -- */
+function loadGis(){
+  return new Promise((res,rej)=>{
+    if(window.google&&window.google.accounts)return res();
+    const sc=document.createElement('script');
+    sc.src='https://accounts.google.com/gsi/client';
+    sc.onload=()=>res();
+    sc.onerror=()=>rej(new Error('не загрузился Google-скрипт (нет сети?)'));
+    document.head.appendChild(sc);
+  });
+}
+function googleToken(){
+  return new Promise(async(res,rej)=>{
+    try{await loadGis();}catch(e){return rej(e);}
+    const tc=window.google.accounts.oauth2.initTokenClient({
+      client_id:GOOGLE_CLIENT_ID,
+      scope:GAPI_SCOPE,
+      callback:(resp)=>{resp.error?rej(new Error(resp.error)):res(resp.access_token);}
+    });
+    tc.requestAccessToken();
+  });
+}
+
+/* -- загрузка событий из Calendar API (ближайшие 90 дней + прошедшие 14) -- */
+async function gcalFetchEvents(token){
+  const now=new Date();
+  const from=new Date(now.getTime()-14*864e5).toISOString();
+  const to=new Date(now.getTime()+90*864e5).toISOString();
+  const calList=await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',{headers:{Authorization:'Bearer '+token}})
+    .then(r=>r.ok?r.json():Promise.reject(new Error('список календарей: HTTP '+r.status)));
+  const evs=[];
+  for(const cal of (calList.items||[])){
+    if(cal.deleted||!cal.id)continue;
+    if(cal.selected!==true)continue;/* тянем только календари с галочкой «показывать» в Google: у выключенных поля selected просто НЕТ */
+    let pageToken=null;
+    do{
+      const u=new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal.id)+'/events');
+      u.searchParams.set('timeMin',from);
+      u.searchParams.set('timeMax',to);
+      u.searchParams.set('singleEvents','true');
+      u.searchParams.set('orderBy','startTime');
+      u.searchParams.set('maxResults','250');
+      if(pageToken)u.searchParams.set('pageToken',pageToken);
+      const page=await fetch(u,{headers:{Authorization:'Bearer '+token}})
+        .then(r=>r.ok?r.json():Promise.reject(new Error('события: HTTP '+r.status)));
+      for(const e of (page.items||[])){
+        const dt=e.start&&(e.start.date||e.start.dateTime);
+        if(!dt)continue;
+        const date=dt.slice(0,10);
+        const time=(e.start.dateTime&&e.start.dateTime.length>=16)?dt.slice(11,13)+dt.slice(14,16):null;
+        evs.push({date,time,title:(e.summary||'(без названия)'),src:cal.summary||'Google'});
+      }
+      pageToken=(page.items&&page.nextPageToken)?page.nextPageToken:null;
+    }while(pageToken);
+  }
+  return evs;
+}
+
+/* -- подключение: экран Google → события -- */
+async function calConnectGoogle(){
+  toast('Открываю Google…');
+  try{
+    const token=await googleToken();
+    const evs=await gcalFetchEvents(token);
+    window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
+    const evs2=evs.map(e=>({date:e.date,time:e.time,title:e.title}));
+    /* один источник «Google» — обновляем, а не дублируем */
+    let src=S.cal.sources.find(s=>s.google);
+    if(!src){src={id:uid(),name:'Google',google:true};S.cal.sources.push(src);}
+    replaceEvents(src.id,evs2,'Google');
+    S.cal.lastSync=Date.now();
+    saveLocal();render();
+    toast('Google-календарь подключён: '+evs2.length+' событий');
+  }catch(e){
+    toast('Google: '+((e&&e.message)||e));
+  }
+}
+/* -- автосинк: при открытии «Сегодня» тихо спрашиваем токен заново, если >6ч -- */
+async function calAutoSync(){
+  const srcs=S.cal.sources||[];
+  if(!srcs.some(s=>s.google))return;
+  if(Date.now()-(S.cal.lastSync||0)<6*3600*1000)return;
+  try{
+    const token=await googleToken();
+    const evs=await gcalFetchEvents(token);
+    window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
+    const src=S.cal.sources.find(s=>s.google);
+    replaceEvents(src.id,evs.map(e=>({date:e.date,time:e.time,title:e.title})),'Google');
+    S.cal.lastSync=Date.now();saveLocal();render();
+  }catch(e){/* не дала доступ / офлайн — при следующем открытии */}
+}
+
+/* -- добавление по ссылке: любой НЕ-Google сервис с публичным ICS -- */
+async function calAddByUrl(url){
+  const u=(url||'').trim();
+  if(!u)return;
+  if(!/^https?:\/\//i.test(u))return toast('Ссылка должна начинаться с http:// или https://');
+  if(/calendar\.google\.com/i.test(u))return toast('Для Google нажми кнопку «Google-календарь» — там вход через Google');
+  const name=u.replace(/^https?:\/\//,'').split('/')[0];
+  toast('Загружаю календарь…');
+  try{
+    const r=await fetch(u);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const text=await r.text();
+    const evs=parseIcs(text);
+    if(!evs.length)throw new Error('в файле нет событий с датами');
+    const src={id:uid(),name,url:u};
+    S.cal.sources.push(src);
+    replaceEvents(src.id,evs,src.name);
+    saveLocal();render();
+    toast('Календарь «'+name+'» подключён: '+evs.length+' событий');
+  }catch(e){
+    toast('Не вышло: '+((e&&e.message)||e)+' — сайт мог запретить доступ из браузера (CORS). Тогда скачай ics-файл и загрузи кнопкой «Загрузить файл .ics»');
+  }
+}
+
+/* -- файл .ics: надёжный путь для Google-календаря (Настройки → Импорт и экспорт → Экспорт) -- */
+$('#icsin').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const evs=parseIcs(r.result);
+    if(!evs.length)throw new Error('не нашла событий с датами');
+    addCalSource(f.name.replace(/\.ics$/i,''),evs);
+  }catch(err){toast('Файл не похож на календарь: '+((err&&err.message)||err));}};
   r.readAsText(f);e.target.value='';
 });
 
@@ -973,6 +1424,12 @@ async function pushAll(){
   const {error:e1}=await c.from('lists').upsert(
     S.lists.map((l,i)=>({id:l.id,owner_id:sb.user.id,title:l.title,kind:l.kind,position:i})));
   if(e1)throw new Error('списки: '+e1.message+' '+(e1.hint||''));
+  const {error:em}=await c.from('meds').upsert(
+    S.meds.map(m=>({id:m.id,owner_id:sb.user.id,text:m.text,rule:m.rule,hint:m.hint,position:0})));
+  if(em)throw new Error('препараты: '+em.message+' '+(em.hint||''));
+  const {error:el}=await c.from('med_logs').upsert(
+    (S.medLogs||[]).map(l=>({id:l.id||uid(),med:l.med,owner_id:sb.user.id,date:l.date})));
+  if(el)throw new Error('приёмы: '+el.message+' '+(el.hint||''));
   const rows=[];S.lists.forEach(l=>flatRows(l).forEach(r=>rows.push(r)));
   const {error:e2}=await c.from('items').upsert(rows);
   if(e2)throw new Error('пункты: '+e2.message+' '+(e2.hint||''));
@@ -1004,11 +1461,22 @@ function queuePush(){
 async function pullAndMerge(){
   if(!sb.client||!sb.user)return;
   try{
-    const [{data:lists},{data:items}]=await Promise.all([
+    const [{data:lists},{data:items},{data:rmeds},{data:rlogs}]=await Promise.all([
       sb.client.from('lists').select('*'),
-      sb.client.from('items').select('*')
+      sb.client.from('items').select('*'),
+      sb.client.from('meds').select('*'),
+      sb.client.from('med_logs').select('*')
     ]);
     if(!lists||!items)return;
+    /* препараты: облако главнее, но локальные отметки сегодняшние не теряем */
+    if(rmeds){
+      const local=S.medLogs||[];
+      S.meds=rmeds.map(m=>({id:m.id,text:m.text,rule:m.rule,hint:m.hint}));
+      S.medLogs=(rlogs||[]).map(l=>({med:l.med,date:l.date,ts:null}));
+      const t=todayStr();
+      local.forEach(l=>{if(l.date>=t&&!S.medLogs.some(x=>x.med===l.med&&x.date===l.date))S.medLogs.push({med:l.med,date:l.date,ts:l.ts});});
+      save();
+    }
     if(!lists.length){sb.needsFullPush=true;queuePush();return;} // облако пустое — заливаем локальное
     const remote={v:2,theme:S.theme,ui:S.ui,lists:lists.map(l=>({
       id:l.id,title:l.title,kind:l.kind,items:rowsToItems(items.filter(r=>r.list_id===l.id))
@@ -1019,7 +1487,8 @@ async function pullAndMerge(){
     if(local!==cloud){   // есть расхождения — облако главнее, локальное хранится в бэкапе
       const bakKey=LS_KEY+'-pre-cloud';
       try{localStorage.setItem(bakKey,localStorage.getItem(LS_KEY));}catch(e){}
-      S=migrate(remote);pruneLinks();save();render();
+      const keepCal=S.cal;   /* календари не из облака — сохраняем */
+      S=migrate(remote);S.cal=keepCal;pruneLinks();save();render();
       toast('Данные подтянуты из облака');
     }
   }catch(e){/* офлайн — ничего */}
@@ -1062,7 +1531,8 @@ function apiAdd(text,listTitle){
   let l=null;
   if(listTitle){const q=listTitle.trim().toLowerCase();
     l=S.lists.find(x=>x.title.toLowerCase()===q);}
-  if(!l)l=activeList()||addList(listTitle||'Задачи','check');
+  if(!l)l=S.lists.find(x=>x.kind==='check')||S.lists[0];   /* «Сегодня» — виртуальный, в него не пишем */
+  if(!l)l=addList(listTitle||'Задачи','check');
   const n=addItem(l.id,null,text);
   S.ui.list=l.id;ui.flash=n?n.id:null;save();render();
   return n;
@@ -1076,9 +1546,12 @@ window.PLAN={
 sbInit().then(()=>{renderAuthBtn();if(sb.user)pullAndMerge();}).catch(()=>{});
 (function init(){
   const saved=load();S=saved||seed();
+  if(!S.meds||!S.meds.length)S.meds=seedMeds();   /* первый запуск — стартовый набор */
+  S.cal=calLoad();   /* календарь — рядом с данными, в облако не уходит */
   if(migrateIds())save();   // старые короткие id → uuid (нужно для облака)
   if(!S.v)S.v=2;
-  if(!S.ui)S.ui={};if(!S.ui.list&&S.lists[0])S.ui.list=S.lists[0].id;
+  if(!S.ui)S.ui={};
+  if(!S.ui.list)S.ui.list='today';   /* по умолчанию открываем «Сегодня» (требование 7) */
   if(!S.ui.collapsedOnce){collapseAll();S.ui.collapsedOnce=true;}   // при первом запуске v2.1 — всё свёрнуто
   pruneLinks();
   const p=new URLSearchParams(location.search);
