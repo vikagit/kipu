@@ -192,8 +192,11 @@ input{font:inherit;color:inherit}
 .toast button{color:var(--accent);font-weight:600;white-space:nowrap}
 [data-theme="dark"] .toast button{filter:brightness(1.6)}
 .appmenu{position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:12px;
-  box-shadow:0 10px 40px rgba(0,0,0,.18);padding:6px;z-index:69;min-width:240px}
-.appmenu button{display:flex;width:100%;text-align:left;padding:12px 14px;border-radius:8px;
+  box-shadow:0 10px 40px rgba(0,0,0,.18);padding:6px;z-index:69;min-width:240px;
+  max-width:min(360px,calc(100vw - 16px))}
+/* обычные пункты меню — на всю ширину; .nodebtn (иконки в строке календаря) НЕ трогаем:
+   иначе width:100% на каждой иконке выдавливает текст в столбик из букв */
+.appmenu button:not(.nodebtn){display:flex;width:100%;text-align:left;padding:12px 14px;border-radius:8px;
   font-size:15px;gap:10px;align-items:center}
 .appmenu button:hover{background:var(--soft)}
 .appmenu .dangerbtn{color:var(--danger)}
@@ -262,6 +265,8 @@ input{font:inherit;color:inherit}
 .calsrc{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:8px}
 .calsrc:hover{background:var(--soft)}
 .appmenu .calsrc{padding:6px 14px}
+.appmenu .calsrc>span{flex:1;min-width:0}
+.appmenu .calsrc .nodebtn{flex:none}
 .appmenu .calhint{padding:8px 14px;font-size:13px;color:var(--muted);line-height:1.5}
 .appmenu .menuemail{padding:8px 14px 6px;font-size:13.5px;color:var(--muted);
   overflow-wrap:anywhere;border-bottom:1px solid var(--border);margin-bottom:4px}
