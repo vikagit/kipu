@@ -1056,18 +1056,22 @@ function renderCloudMenu(){
     <button data-action="cal-import">⤒ Файл .ics</button>
     <button data-action="cal-link">🔗 Календарь по ссылке</button>
     <div class="calhint">Календарь — не облако: подключается прямо в браузере, события видны в «Сегодня».</div>`;
-  positionMenuAt(m,'.cloudBtn');
+  positionMenuAt(m,cloudBtnEl||'.cloudBtn');
 }
 function positionMenuAt(m,sel){
-  /* берём ВИДИМУЮ кнопку: на узком экране рельса скрыта, rect скрытой = 0 → меню улетает за экран */
-  const btn=[...document.querySelectorAll(sel)].find(b=>b.getBoundingClientRect().width>0)
-    ||document.querySelector(sel);
+  /* sel — либо кнопка-элемент (кликнутая), либо селектор */
+  const btn=(typeof sel==='string')
+    ?([...document.querySelectorAll(sel)].find(b=>b.getBoundingClientRect().width>0)||document.querySelector(sel))
+    :sel;
   if(!btn){m.style.top='60px';m.style.right='12px';m.style.left='auto';return;}
   const r=btn.getBoundingClientRect();
   m.style.top=(r.bottom+6)+'px';m.style.right=(window.innerWidth-r.right)+'px';m.style.left='auto';
   /* на узком экране меню может не влезть влево от кнопки — прижимаем к левому краю */
   const mw=m.getBoundingClientRect().width;
   if(r.left-mw<8){m.style.left='8px';m.style.right='auto';}
+  /* меню не должно уезжать за нижний край (кнопка в рельсе — низ экрана) */
+  const mh=m.getBoundingClientRect().height;
+  if(r.bottom+6+mh>window.innerHeight-8){m.style.top='8px';}
 }
 function renderAppMenu(){
   let m=$('#appmenu');
@@ -1623,8 +1627,10 @@ document.addEventListener('submit',e=>{
   loginSubmit(f);
 });
 /* клик по кнопке облака: меню (вход/выход + календари) */
+let cloudBtnEl=null;   /* кнопка, по которой кликнули — от неё позиционируем меню */
 document.addEventListener('click',e=>{
-  if(e.target.closest('.cloudBtn')){ui.cloudMenu=!ui.cloudMenu;renderCloudMenu();return;}
+  const cb=e.target.closest('.cloudBtn');
+  if(cb){cloudBtnEl=cb;ui.cloudMenu=!ui.cloudMenu;renderCloudMenu();return;}
   if(e.target.id==='cloudmenu'||(!e.target.closest('#cloudmenu')&&ui.cloudMenu)){ui.cloudMenu=false;renderCloudMenu();return;}
 },true);
 
