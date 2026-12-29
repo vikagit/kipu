@@ -215,6 +215,20 @@ input{font:inherit;color:inherit}
 .prow.done .pt{text-decoration:line-through;color:var(--muted)}
 .prow .pt{flex:1;min-width:0}
 
+/* ---------- окно входа в облако ---------- */
+.login-body{padding:18px}
+.login-note{font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45}
+.login-body label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
+.login-body .addinput{display:block;margin:0 0 14px;font-size:15px}
+.login-err{min-height:20px;font-size:13px;color:#b3261e;margin:-4px 0 8px}
+.login-actions{display:flex;gap:10px;justify-content:flex-end}
+.login-btn{border:1.5px solid var(--accent);background:var(--accent);color:#fff;border-radius:10px;
+  padding:11px 22px;font-size:15px;font-family:inherit;cursor:pointer;min-height:46px}
+.login-btn:hover{filter:brightness(.95)}
+.login-cancel{border:none;background:none;color:var(--muted);font-family:inherit;font-size:14px;
+  cursor:pointer;padding:0 10px}
+.login-reg{font-size:12.5px;color:var(--muted);margin:12px 0 0}
+
 /* ---------- «Сегодня» и календари ---------- */
 .today-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
   padding:10px 12px;border-radius:10px;min-height:48px;margin:2px 0 6px;font-size:15.5px}
@@ -1075,6 +1089,42 @@ function renderPicker(){
   </div>`;
 }
 
+/* -- окно входа в облако: настоящая форма (не prompt) -- */
+function renderLogin(loading,err){
+  let m=$('#loginmask');
+  if(!ui.login){if(m)m.remove();return;}
+  const keep={email:'',pass:''};   /* перерисовка (ошибка/«Вхожу…») НЕ стирает ввод */
+  if(m){const e=$('#login-email'),p=$('#login-pass');if(e)keep.email=e.value;if(p)keep.pass=p.value;}
+  if(!m){m=document.createElement('div');m.className='mask';m.id='loginmask';document.body.appendChild(m);}
+  m.innerHTML=`<div class="picker login">
+    <div class="picker-head"><span>Вход в облако</span>
+      <button class="iconbtn" data-action="login-close" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <form class="login-body" data-action="login-form">
+      <p class="login-note">Аккаунт Кипу — для синхронизации телефона и компа. Это не Google.</p>
+      <label for="login-email">Email</label>
+      <input class="addinput" type="email" id="login-email" autocomplete="username" inputmode="email"
+        placeholder="почта" required value="${esc(keep.email)}">
+      <label for="login-pass">Пароль</label>
+      <input class="addinput" type="password" id="login-pass" autocomplete="current-password"
+        placeholder="минимум 6 символов" required value="${esc(keep.pass)}">
+      <div class="login-err">${err?esc(err):''}</div>
+      <div class="login-actions">
+        <button type="button" class="login-cancel" data-action="login-close">Отмена</button>
+        <button type="submit" class="login-btn" ${loading?'disabled':''}>${loading?'Вхожу…':'Войти'}</button>
+      </div>
+      <p class="login-reg">Нет аккаунта? Введи email и пароль — при первом входе он создастся сам,
+        на почту придёт письмо для подтверждения.</p>
+    </form>
+  </div>`;
+  const em=$('#login-email');
+  if(em)em.value=keep.email;
+  const pw=$('#login-pass');
+  if(pw){pw.value=keep.pass;if(err)pw.focus();}   /* после ошибки — фокус в пароль, email остаётся */
+}
+
 function applyTheme(){
   const dark=S.theme==='dark'||(!S.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
@@ -1147,16 +1197,19 @@ document.addEventListener('click',e=>{
       if(confirm('Удалить «'+m.text+'» вместе с историей приёмов?')){
         S.meds=S.meds.filter(x=>x.id!==id);S.medLogs=S.medLogs.filter(l=>l.med!==id);save();render();}}
     else if(a==='focus-root'){setTimeout(()=>{const ip=$('[data-role="root"]');if(ip)ip.focus();},0);}
+    else if(a==='login-close'){ui.login=false;renderLogin();}
     if(a!=='app-menu'&&ui.appMenu&&!e.target.closest('.appmenu')){ui.appMenu=false;renderAppMenu();}
     return;
   }
   if(!e.target.closest('.pop')&&!e.target.closest('[data-action="menu"]')&&ui.menu){ui.menu=null;render();}
   if(!e.target.closest('.appmenu')&&ui.appMenu){ui.appMenu=false;renderAppMenu();}
   if(!e.target.closest('.picker')&&ui.picker){ui.picker=null;render();}
+  if(e.target.id==='loginmask'){ui.login=false;renderLogin();}
 });
 
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
+    if(ui.login){ui.login=false;renderLogin();return;}
     if(ui.picker){ui.picker=null;render();return;}
     if(ui.insert||ui.edit||ui.menu||ui.renameList){ui.insert=ui.edit=ui.menu=null;ui.renameList=false;render();}
     if(ui.medMenu){ui.medMenu=null;render();}
@@ -1507,21 +1560,40 @@ function renderAuthBtn(){
   });
 }
 async function cloudDialog(){
-  if(!sb.client)await sbInit().catch(e=>{toast(e.message);return;});
-  if(sb.user){pullAndMerge();toast('Проверяю облако…');return;}
-  const email=prompt('Email для входа (это твой аккаунт Кипу):');
-  if(!email)return;
-  const pass=prompt('Пароль (не показываю, только вход; минимум 6 символов):');
-  if(!pass)return;
-  const {error}=await sb.client.auth.signUp({email:email.trim(),password:pass});
-  if(error){ if(error.message&&error.message.toLowerCase().includes('already')) {
-      const {error:e2}=await sb.client.auth.signInWithPassword({email:email.trim(),password:pass});
-      if(e2){toast('Не вышло: '+e2.message);return;}
-      pullAndMerge();toast('Вошли, данные подтягиваю');
-    } else toast('Не вышло: '+error.message);
-    return;}
-  toast('Аккаунт создан. Подтверди письмо на почте — и всё синхронизируется');
+  if(sb.client&&sb.user){pullAndMerge();toast('Проверяю облако…');return;}
+  if(!sb.client){
+    ui.login=true;renderLogin(true,null);   /* сначала показываем окно, потом грузим библиотеку */
+    try{await sbInit();}
+    catch(e){ui.login=false;renderLogin();toast(e.message);return;}
+    if(sb.user){ui.login=false;renderLogin();pullAndMerge();toast('Вошли, данные подтягиваю');return;}
+  }
+  ui.login=true;renderLogin(false,null);
 }
+
+/* отправка формы входа */
+async function loginSubmit(form){
+  const email=($('#login-email').value||'').trim();
+  const pass=$('#login-pass').value||'';
+  if(!email||!pass){renderLogin(false,'Заполни оба поля');return;}
+  if(pass.length<6){renderLogin(false,'Пароль — минимум 6 символов');return;}
+  renderLogin(true,null);   /* «Вхожу…» */
+  try{
+    const {error}=await sb.client.auth.signInWithPassword({email,password:pass});
+    if(!error){ui.login=false;renderLogin();pullAndMerge();toast('Вошли, данные подтягиваю');return;}
+    if(error.message&&error.message.toLowerCase().includes('invalid')){
+      renderLogin(false,'Не тот email или пароль');
+    }else{renderLogin(false,error.message);}
+    return;
+  }catch(e){renderLogin(false,((e&&e.message)||e));return;}
+  /* сюда не доходим: выход выше */
+}
+/* сабмит (Enter в любом поле тоже сюда — настоящая форма) */
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('[data-action="login-form"]');
+  if(!f)return;
+  e.preventDefault();
+  loginSubmit(f);
+});
 // клик по кнопке облака
 document.addEventListener('click',e=>{
   if(e.target.closest('.cloudBtn'))cloudDialog();
