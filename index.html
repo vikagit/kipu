@@ -964,7 +964,8 @@ function calSourcesRows(){
   let h='';
   srcs.forEach(s=>{
     h+=`<div class="calsrc"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(s.name)}
-      <span style="color:var(--muted);font-size:12px"> — ${(S.cal.events||[]).filter(e=>e.srcId===s.id).length} соб.</span></span>
+      <span style="color:var(--muted);font-size:12px"> — ${(S.cal.events||[]).filter(e=>e.srcId===s.id).length} соб.</span>
+      ${s.email?`<span style="display:block;color:var(--muted);font-size:12px">${esc(s.email)}</span>`:''}</span>
       <button class="nodebtn" data-action="${s.google?'cal-gsync':'cal-sync'}" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>
       <button class="nodebtn" data-action="cal-remove" data-id="${s.id}" aria-label="Удалить" title="Отключить">✕</button></div>`;
   });
@@ -1351,8 +1352,10 @@ async function gcalFetchEvents(token){
   const calList=await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',{headers:{Authorization:'Bearer '+token}})
     .then(r=>r.ok?r.json():Promise.reject(new Error('список календарей: HTTP '+r.status)));
   const evs=[];
+  let gmail=null;   /* email гугл-аккаунта: у основного календаря id = адресу */
   for(const cal of (calList.items||[])){
     if(cal.deleted||!cal.id)continue;
+    if(cal.primary)gmail=cal.id;
     if(cal.selected!==true)continue;/* тянем только календари с галочкой «показывать» в Google: у выключенных поля selected просто НЕТ */
     let pageToken=null;
     do{
@@ -1375,7 +1378,7 @@ async function gcalFetchEvents(token){
       pageToken=(page.items&&page.nextPageToken)?page.nextPageToken:null;
     }while(pageToken);
   }
-  return evs;
+  return {evs,gmail};
 }
 
 /* -- подключение: экран Google → события -- */
@@ -1383,16 +1386,17 @@ async function calConnectGoogle(){
   toast('Открываю Google…');
   try{
     const token=await googleToken();
-    const evs=await gcalFetchEvents(token);
+    const {evs,gmail}=await gcalFetchEvents(token);
     window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
     const evs2=evs.map(e=>({date:e.date,time:e.time,title:e.title}));
     /* один источник «Google» — обновляем, а не дублируем */
     let src=S.cal.sources.find(s=>s.google);
     if(!src){src={id:uid(),name:'Google',google:true};S.cal.sources.push(src);}
+    src.email=gmail||src.email||null;   /* чей календарь — подпись в меню */
     replaceEvents(src.id,evs2,'Google');
     S.cal.lastSync=Date.now();
     saveLocal();render();
-    toast('Google-календарь подключён: '+evs2.length+' событий');
+    toast('Google-календарь подключён'+(gmail?': '+gmail:'')+': '+evs2.length+' событий');
   }catch(e){
     toast('Google: '+((e&&e.message)||e));
   }
@@ -1404,9 +1408,10 @@ async function calAutoSync(){
   if(Date.now()-(S.cal.lastSync||0)<6*3600*1000)return;
   try{
     const token=await googleToken();
-    const evs=await gcalFetchEvents(token);
+    const {evs,gmail}=await gcalFetchEvents(token);
     window.google&&window.google.accounts&&window.google.accounts.oauth2&&window.google.accounts.oauth2.revoke(token,()=>{});
     const src=S.cal.sources.find(s=>s.google);
+    if(gmail)src.email=gmail;
     replaceEvents(src.id,evs.map(e=>({date:e.date,time:e.time,title:e.title})),'Google');
     S.cal.lastSync=Date.now();saveLocal();render();
   }catch(e){/* не дала доступ / офлайн — при следующем открытии */}
