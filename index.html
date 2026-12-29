@@ -261,6 +261,12 @@ input{font:inherit;color:inherit}
 .calcard{padding:8px}
 .calsrc{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:8px}
 .calsrc:hover{background:var(--soft)}
+.appmenu .calsrc{padding:6px 14px}
+.appmenu .calhint{padding:8px 14px;font-size:13px;color:var(--muted);line-height:1.5}
+.appmenu .menuemail{padding:8px 14px 6px;font-size:13.5px;color:var(--muted);
+  overflow-wrap:anywhere;border-bottom:1px solid var(--border);margin-bottom:4px}
+.appmenu .menulabel{padding:10px 14px 4px;font-size:11.5px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.08em}
 .calhint{padding:10px 12px;font-size:14px;color:var(--muted);line-height:1.55}
 @media (max-width:880px){.week{gap:4px}.evtime{min-width:44px}.evsrc{display:none}}
 
@@ -942,36 +948,21 @@ function todayHtml(){
     h+=`<div class="evrow"><span class="evtime">${e.time?esc(fmtTime(e.time)):'весь день'}</span>
       <span class="t" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(e.title)}</span><span class="evsrc">${esc(e.src||'')}</span></div>`;
   });
-  else h+='<div class="calhint">Событий нет'+((S.cal.sources||[]).length?'':' — календарь ещё не подключён')+'</div>';
-  /* -- источники (сворачиваются) -- */
-  h+=calSourcesHtml();
+  else h+='<div class="calhint">Событий нет'+((S.cal.sources||[]).length?'':' — календарь ещё не подключён (меню ☁)')+'</div>';
   return h;
 }
 
-function calSourcesHtml(){
+/* -- подключённые календари: список + кнопки — живёт в меню облака -- */
+function calSourcesRows(){
   const srcs=S.cal.sources||[];
-  let h=`<div class="dayline">Источники</div>`;
-  if(!srcs.length){
-    return h+`<div class="card calcard">
-      <div class="calhint">Подключи календарь — и события будут видны в «Сегодня», обновляются сами.</div>
-      <button class="li-add" data-action="cal-gmail">𝔊 Google-календарь</button>
-      <button class="li-add" data-action="cal-import">⤒ Загрузить файл .ics</button>
-      <button class="li-add" data-action="cal-link">🔗 Другой календарь по ссылке</button>
-    </div>`;
-  }
-  h+='<div class="card calcard">';
+  if(!srcs.length)return '';
+  let h='';
   srcs.forEach(s=>{
-    const syncBtn=s.google
-      ?`<button class="nodebtn" data-action="cal-gsync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`
-      :`<button class="nodebtn" data-action="cal-sync" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>`;
     h+=`<div class="calsrc"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(s.name)}
       <span style="color:var(--muted);font-size:12px"> — ${(S.cal.events||[]).filter(e=>e.srcId===s.id).length} соб.</span></span>
-      ${syncBtn}
+      <button class="nodebtn" data-action="${s.google?'cal-gsync':'cal-sync'}" data-id="${s.id}" aria-label="Обновить" title="Обновить">${ICON.sun}</button>
       <button class="nodebtn" data-action="cal-remove" data-id="${s.id}" aria-label="Удалить" title="Отключить">✕</button></div>`;
   });
-  h+=`<button class="li-add" data-action="cal-import">⤒ Загрузить ещё .ics</button>
-      <button class="li-add" data-action="cal-gmail">𝔊 Добавить Google-календарь</button>
-      <button class="li-add" data-action="cal-link">🔗 Ещё ссылка</button></div>`;
   return h;
 }
 
@@ -1047,6 +1038,37 @@ async function syncAllCalendars(){
   if(ok)render();
 }
 
+/* -- меню облака (кнопка ☁): вход/выход + календари -- */
+function renderCloudMenu(){
+  let m=$('#cloudmenu');
+  if(!ui.cloudMenu){if(m)m.remove();return;}
+  if(!m){m=document.createElement('div');m.className='appmenu';m.id='cloudmenu';document.body.appendChild(m);}
+  const ok=sb.client&&sb.user;
+  const srcs=S.cal.sources||[];
+  m.innerHTML=`
+    ${ok?`<div class="menuemail">${esc(sb.user.email)}</div>`:''}
+    ${ok?`<button data-action="cloud-sync">↻ Обновить из облака</button>
+    <button class="dangerbtn" data-action="cloud-logout">⎋ Выйти</button>`:
+    `<button data-action="cloud-login">☁ Войти в облако…</button>`}
+    <div class="menulabel">Календари</div>
+    ${calSourcesRows()}
+    <button data-action="cal-gmail">𝔊 Google-календарь</button>
+    <button data-action="cal-import">⤒ Файл .ics</button>
+    <button data-action="cal-link">🔗 Календарь по ссылке</button>
+    <div class="calhint">Календарь — не облако: подключается прямо в браузере, события видны в «Сегодня».</div>`;
+  positionMenuAt(m,'.cloudBtn');
+}
+function positionMenuAt(m,sel){
+  /* берём ВИДИМУЮ кнопку: на узком экране рельса скрыта, rect скрытой = 0 → меню улетает за экран */
+  const btn=[...document.querySelectorAll(sel)].find(b=>b.getBoundingClientRect().width>0)
+    ||document.querySelector(sel);
+  if(!btn){m.style.top='60px';m.style.right='12px';m.style.left='auto';return;}
+  const r=btn.getBoundingClientRect();
+  m.style.top=(r.bottom+6)+'px';m.style.right=(window.innerWidth-r.right)+'px';m.style.left='auto';
+  /* на узком экране меню может не влезть влево от кнопки — прижимаем к левому краю */
+  const mw=m.getBoundingClientRect().width;
+  if(r.left-mw<8){m.style.left='8px';m.style.right='auto';}
+}
 function renderAppMenu(){
   let m=$('#appmenu');
   if(!ui.appMenu){if(m)m.remove();return;}
@@ -1198,6 +1220,11 @@ document.addEventListener('click',e=>{
         S.meds=S.meds.filter(x=>x.id!==id);S.medLogs=S.medLogs.filter(l=>l.med!==id);save();render();}}
     else if(a==='focus-root'){setTimeout(()=>{const ip=$('[data-role="root"]');if(ip)ip.focus();},0);}
     else if(a==='login-close'){ui.login=false;renderLogin();}
+    else if(a==='cloud-login'){ui.cloudMenu=false;renderCloudMenu();cloudDialog();}
+    else if(a==='cloud-logout'){ui.cloudMenu=false;renderCloudMenu();
+      if(sb.client){sb.client.auth.signOut().then(()=>{sb.user=null;renderAuthBtn();toast('Вышли из облака (данные остались в этом браузере)');});}
+      else{sb.user=null;renderAuthBtn();}}
+    else if(a==='cloud-sync'){ui.cloudMenu=false;renderCloudMenu();pullAndMerge();toast('Проверяю облако…');}
     if(a!=='app-menu'&&ui.appMenu&&!e.target.closest('.appmenu')){ui.appMenu=false;renderAppMenu();}
     return;
   }
@@ -1209,6 +1236,7 @@ document.addEventListener('click',e=>{
 
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
+    if(ui.cloudMenu){ui.cloudMenu=false;renderCloudMenu();}
     if(ui.login){ui.login=false;renderLogin();return;}
     if(ui.picker){ui.picker=null;render();return;}
     if(ui.insert||ui.edit||ui.menu||ui.renameList){ui.insert=ui.edit=ui.menu=null;ui.renameList=false;render();}
@@ -1594,9 +1622,10 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   loginSubmit(f);
 });
-// клик по кнопке облака
+/* клик по кнопке облака: меню (вход/выход + календари) */
 document.addEventListener('click',e=>{
-  if(e.target.closest('.cloudBtn'))cloudDialog();
+  if(e.target.closest('.cloudBtn')){ui.cloudMenu=!ui.cloudMenu;renderCloudMenu();return;}
+  if(e.target.id==='cloudmenu'||(!e.target.closest('#cloudmenu')&&ui.cloudMenu)){ui.cloudMenu=false;renderCloudMenu();return;}
 },true);
 
 
